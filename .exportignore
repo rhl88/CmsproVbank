@@ -1,0 +1,17 @@
+# CmsproVbank 应用导出排除规则
+# 参考：docs/规则技能包/rules/CmsPro-v5-应用开发文档.md § 排除规则（.exportignore）
+# 注意：doc/、README.md、sql/ 属于应用交付物，必须随包导出
+
+# 版本控制
+.git/
+.gitignore
+
+# 测试（不进入应用安装包）
+Tests/
+
+# 临时与备份文件
+*.bak
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

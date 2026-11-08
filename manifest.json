@@ -1,0 +1,377 @@
+{
+    "id": "cmspro.vbank",
+    "name": "虚拟银行",
+    "description": "完整仿真银行系统：账户存款、复式总账、计息、支付结算、银行卡、信贷、理财外汇、票据清算、风控合规、日终批处理与财务报表，支持后台切换资金底座。",
+    "version": "1.0.0",
+    "author": "CmsPro",
+    "author_url": "https://www.cmspro.cn",
+    "icon": "fa fa-university",
+    "require": {
+        "php": ">=8.3",
+        "cmspro": ">=5.0.0"
+    },
+    "dependencies": {
+        "app_ids": [],
+        "optional_app_ids": [
+            "points",
+            "finance"
+        ],
+        "versions": []
+    },
+    "providers": [
+        "ServiceProvider"
+    ],
+    "hooks": "Hooks",
+    "install": "Install",
+    "menus": [
+        {
+            "title": "虚拟银行",
+            "icon": "fa fa-university",
+            "code": "admin_cmspro_vbank",
+            "order": 90,
+            "children": [
+                {
+                    "title": "银行总览",
+                    "icon": "fa fa-dashboard",
+                    "path": "/admin/cmspro/vbank/dashboard",
+                    "code": "admin_cmspro_vbank_dashboard",
+                    "order": 1
+                },
+                {
+                    "title": "客户管理",
+                    "icon": "fa fa-users",
+                    "path": "/admin/cmspro/vbank/customers",
+                    "code": "admin_cmspro_vbank_customers",
+                    "order": 2
+                },
+                {
+                    "title": "账户管理",
+                    "icon": "fa fa-credit-card",
+                    "path": "/admin/cmspro/vbank/accounts",
+                    "code": "admin_cmspro_vbank_accounts",
+                    "order": 3
+                },
+                {
+                    "title": "存款与利率",
+                    "icon": "fa fa-line-chart",
+                    "path": "/admin/cmspro/vbank/deposits",
+                    "code": "admin_cmspro_vbank_deposits",
+                    "order": 4
+                },
+                {
+                    "title": "交易结算",
+                    "icon": "fa fa-exchange",
+                    "path": "/admin/cmspro/vbank/transactions",
+                    "code": "admin_cmspro_vbank_transactions",
+                    "order": 5
+                },
+                {
+                    "title": "银行卡",
+                    "icon": "fa fa-credit-card-alt",
+                    "path": "/admin/cmspro/vbank/cards",
+                    "code": "admin_cmspro_vbank_cards",
+                    "order": 6
+                },
+                {
+                    "title": "信贷管理",
+                    "icon": "fa fa-handshake-o",
+                    "path": "/admin/cmspro/vbank/loans",
+                    "code": "admin_cmspro_vbank_loans",
+                    "order": 7
+                },
+                {
+                    "title": "财富与外汇",
+                    "icon": "fa fa-globe",
+                    "path": "/admin/cmspro/vbank/markets",
+                    "code": "admin_cmspro_vbank_markets",
+                    "order": 8
+                },
+                {
+                    "title": "风控审计",
+                    "icon": "fa fa-shield",
+                    "path": "/admin/cmspro/vbank/risks",
+                    "code": "admin_cmspro_vbank_risks",
+                    "order": 9
+                },
+                {
+                    "title": "财务报表",
+                    "icon": "fa fa-bar-chart",
+                    "path": "/admin/cmspro/vbank/reports",
+                    "code": "admin_cmspro_vbank_reports",
+                    "order": 10
+                },
+                {
+                    "title": "日终批处理",
+                    "icon": "fa fa-clock-o",
+                    "path": "/admin/cmspro/vbank/batches",
+                    "code": "admin_cmspro_vbank_batches",
+                    "order": 11
+                },
+                {
+                    "title": "系统设置",
+                    "icon": "fa fa-cog",
+                    "path": "/admin/cmspro/vbank/settings",
+                    "code": "admin_cmspro_vbank_settings",
+                    "order": 12
+                }
+            ]
+        }
+    ],
+    "user_menus": [
+        {
+            "title": "我的银行",
+            "icon": "fa fa-university",
+            "code": "user_cmspro_vbank",
+            "order": 90,
+            "children": [
+                {
+                    "title": "网银首页",
+                    "icon": "fa fa-home",
+                    "path": "/user/cmspro/vbank/overview",
+                    "code": "user_cmspro_vbank_overview",
+                    "order": 1
+                },
+                {
+                    "title": "我的账户",
+                    "icon": "fa fa-credit-card",
+                    "path": "/user/cmspro/vbank/accounts",
+                    "code": "user_cmspro_vbank_accounts",
+                    "order": 2
+                },
+                {
+                    "title": "交易明细",
+                    "icon": "fa fa-list-alt",
+                    "path": "/user/cmspro/vbank/transactions",
+                    "code": "user_cmspro_vbank_transactions",
+                    "order": 3
+                },
+                {
+                    "title": "我的卡片",
+                    "icon": "fa fa-credit-card-alt",
+                    "path": "/user/cmspro/vbank/cards",
+                    "code": "user_cmspro_vbank_cards",
+                    "order": 4
+                },
+                {
+                    "title": "我的贷款",
+                    "icon": "fa fa-handshake-o",
+                    "path": "/user/cmspro/vbank/loans",
+                    "code": "user_cmspro_vbank_loans",
+                    "order": 5
+                },
+                {
+                    "title": "理财外汇",
+                    "icon": "fa fa-globe",
+                    "path": "/user/cmspro/vbank/markets",
+                    "code": "user_cmspro_vbank_markets",
+                    "order": 6
+                }
+            ]
+        }
+    ],
+    "home_menus": [
+        {
+            "title": "银行首页",
+            "code": "home_cmspro_vbank_index",
+            "path": "/cmspro/vbank",
+            "order": 1
+        },
+        {
+            "title": "利率汇率",
+            "code": "home_cmspro_vbank_rates",
+            "path": "/cmspro/vbank/rates",
+            "order": 2
+        },
+        {
+            "title": "产品一览",
+            "code": "home_cmspro_vbank_products",
+            "path": "/cmspro/vbank/products",
+            "order": 3
+        }
+    ],
+    "home_routes": {
+        "/cmspro/vbank": "银行首页",
+        "/cmspro/vbank/rates": "利率与汇率",
+        "/cmspro/vbank/products": "产品一览"
+    },
+    "config_groups": [
+        {
+            "name": "basic",
+            "title": "银行基础设置",
+            "items": [
+                {
+                    "name": "ledger_mode",
+                    "title": "资金底座",
+                    "type": "select",
+                    "value": "internal",
+                    "options": [
+                        { "label": "独立账本（内置钱包）", "value": "internal" },
+                        { "label": "积分钱包（Points 应用）", "value": "points" },
+                        { "label": "多币种账户（Finance 应用）", "value": "finance" }
+                    ],
+                    "tips": "决定客户钱包余额记在哪套账里；切换前请确认对应应用已安装启用"
+                },
+                {
+                    "name": "points_type_id",
+                    "title": "积分类型 ID",
+                    "type": "number",
+                    "value": "1",
+                    "tips": "资金底座为积分钱包时，对应 Points 积分类型的主键 ID"
+                },
+                {
+                    "name": "currency_type_id",
+                    "title": "资金类型 ID",
+                    "type": "number",
+                    "value": "1",
+                    "tips": "资金底座为多币种账户时，对应 Finance 资金类型的主键 ID"
+                },
+                {
+                    "name": "base_currency",
+                    "title": "本位币代码",
+                    "type": "text",
+                    "value": "CNY",
+                    "tips": "银行记账本位币，采用 ISO 4217 三位大写代码"
+                },
+                {
+                    "name": "interest_day_base",
+                    "title": "年计息天数",
+                    "type": "number",
+                    "value": "365",
+                    "tips": "日利率 = 年利率 ÷ 年计息天数"
+                },
+                {
+                    "name": "bank_capital",
+                    "title": "银行实收资本（分）",
+                    "type": "number",
+                    "value": "100000000000",
+                    "tips": "银行自有资金，存入现金科目，与存款负债分列"
+                },
+                {
+                    "name": "insurance_limit",
+                    "title": "存款保障上限（分）",
+                    "type": "number",
+                    "value": "50000000",
+                    "tips": "每位存款人在一次保障处置中的累计赔付上限"
+                },
+                {
+                    "name": "single_limit",
+                    "title": "单笔交易限额（分）",
+                    "type": "number",
+                    "value": "100000000000",
+                    "tips": "超过该金额的交易需风控复核"
+                },
+                {
+                    "name": "daily_limit",
+                    "title": "单日累计限额（分）",
+                    "type": "number",
+                    "value": "500000000000",
+                    "tips": "同一账户单日借贷合计超过该值触发风控拦截"
+                },
+                {
+                    "name": "aml_threshold",
+                    "title": "大额交易报告阈值（分）",
+                    "type": "number",
+                    "value": "5000000000",
+                    "tips": "达到该金额的交易自动登记反洗钱报告事件"
+                },
+                {
+                    "name": "allow_negative_rate",
+                    "title": "允许负利率",
+                    "type": "switch",
+                    "value": "1",
+                    "tips": "关闭后基准利率下限为 0"
+                },
+                {
+                    "name": "batch_enabled",
+                    "title": "允许日终批处理",
+                    "type": "switch",
+                    "value": "1",
+                    "tips": "关闭后后台手动触发日切与月结将被拒绝"
+                }
+            ]
+        },
+        {
+            "name": "rates",
+            "title": "利率与费率",
+            "items": [
+                {
+                    "name": "demand_annual_rate",
+                    "title": "活期年利率（%）",
+                    "type": "number",
+                    "value": "1.83",
+                    "tips": "写入利率历史表后按日生效，修改当日 UTC 起算"
+                },
+                {
+                    "name": "time_3m_rate",
+                    "title": "3 个月定期加点（%）",
+                    "type": "number",
+                    "value": "1.00",
+                    "tips": "定期年利率 = 当日基准利率 + 加点，下限为 0"
+                },
+                {
+                    "name": "time_6m_rate",
+                    "title": "6 个月定期加点（%）",
+                    "type": "number",
+                    "value": "2.00",
+                    "tips": "同上"
+                },
+                {
+                    "name": "time_12m_rate",
+                    "title": "12 个月定期加点（%）",
+                    "type": "number",
+                    "value": "3.00",
+                    "tips": "同上"
+                },
+                {
+                    "name": "loan_annual_rate",
+                    "title": "贷款基准年利率（%）",
+                    "type": "number",
+                    "value": "4.35",
+                    "tips": "贷款产品未单独定价时使用该利率"
+                },
+                {
+                    "name": "penalty_annual_rate",
+                    "title": "逾期罚息年利率（%）",
+                    "type": "number",
+                    "value": "6.53",
+                    "tips": "贷款与信用卡逾期按该利率计收罚息"
+                },
+                {
+                    "name": "transfer_fee_rate",
+                    "title": "转账手续费率（‰）",
+                    "type": "number",
+                    "value": "1.00",
+                    "tips": "行内免费，跨行按金额千分比收取，向上取整到分"
+                },
+                {
+                    "name": "card_annual_fee",
+                    "title": "信用卡年费（分）",
+                    "type": "number",
+                    "value": "20000",
+                    "tips": "每年账单日计入，0 表示免年费"
+                },
+                {
+                    "name": "credit_apr",
+                    "title": "信用卡透支年利率（%）",
+                    "type": "number",
+                    "value": "18.25",
+                    "tips": "未全额还款时按日计收透支利息"
+                }
+            ]
+        }
+    ],
+    "permissions": [
+        { "code": "cmspro.vbank.dashboard.view", "name": "银行总览查看" },
+        { "code": "cmspro.vbank.customer.manage", "name": "客户与 KYC 管理" },
+        { "code": "cmspro.vbank.account.manage", "name": "账户与存款管理" },
+        { "code": "cmspro.vbank.transaction.manage", "name": "交易结算管理" },
+        { "code": "cmspro.vbank.card.manage", "name": "银行卡管理" },
+        { "code": "cmspro.vbank.loan.manage", "name": "信贷管理" },
+        { "code": "cmspro.vbank.market.manage", "name": "财富外汇与票据管理" },
+        { "code": "cmspro.vbank.risk.manage", "name": "风控审计管理" },
+        { "code": "cmspro.vbank.report.view", "name": "财务报表查看" },
+        { "code": "cmspro.vbank.batch.run", "name": "日终批处理执行" },
+        { "code": "cmspro.vbank.setting.manage", "name": "银行参数设置" }
+    ],
+    "runtime_files": []
+}

@@ -1,0 +1,300 @@
+# 虚拟银行应用 · 使用指南
+
+> 版本：1.0.0 | 更新日期：2026-11-08
+> 应用版本：1.0.0 | 应用 ID：`cmspro.vbank`
+> 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
+
+> 本指南帮助开发者与站点管理员安装、配置、运行和验证虚拟银行应用。
+
+---
+
+## 一、环境要求
+
+| 项目 | 要求 |
+|------|------|
+| PHP | >= 8.3 |
+| CmsPro | >= 5.0.0 |
+| 数据库 | MySQL 5.7+ / MariaDB 10.3+（应用级测试使用 SQLite `:memory:`） |
+| Web 服务器 | Nginx / Apache（需支持 URL 重写） |
+| 必需依赖 | 无 |
+| 可选依赖 | Points 应用（积分钱包底座）、Finance 应用（多币种账户底座） |
+
+> 金额单位说明：后台所有金额输入框、接口参数、数据库字段一律以**分**为单位。例如输入 `100000` 表示 `1000.00` 元；利率输入框填百分比数值，`1.83` 表示年利率 `1.83%`。
+
+---
+
+## 二、安装
+
+### 2.1 通过后台应用市场安装
+
+1. 进入「后台 → 应用管理 → 应用市场」，搜索「虚拟银行」或直接安装 `cmspro.vbank` 应用包。
+2. 点击安装，系统会自动调用 `Install::install()`：
+   - 执行 `Migrations/` 下 8 组幂等迁移，创建 32 张 `app_cmspro_vbank_*` 表；
+   - 按 `manifest.json` 同步 2 个配置组、21 个配置项；
+   - 写入会计科目、币种牌价、存贷款/理财产品种子数据；
+   - 注入银行实收资本（默认 `100000000000` 分，即 10 亿元仿真资本）。
+3. 安装完成后在应用列表确认状态为「已启用」。
+
+### 2.2 本地/开发环境安装
+
+```bash
+# 在 CMSPRO 项目根目录执行（不要直接执行 php artisan migrate 扫描应用目录）
+php artisan app:install cmspro.vbank
+```
+
+应用迁移不在 Laravel 默认扫描路径，由 `Install::runMigrations()` 逐个 `require + up()` 兜底，并把已执行迁移名写入框架 `migrations` 表，避免重复执行。
+
+### 2.3 验证安装
+
+| 检查项 | 期望结果 | 核对方式 |
+|--------|---------|---------|
+| 业务表 | 32 张 `app_cmspro_vbank_*` 表存在 | 数据库表清单 |
+| 会计科目 | `app_cmspro_vbank_ledger_accounts` 有 12 条 | SQL 查询 |
+| 实收资本 | `3001` 科目余额等于 `bank_capital`，且与 `1001` 库存现金相等 | 后台「财务报表 → 资产负债表」 |
+| 币种 | 5 条，CNY 为 `is_base=1` | 后台「财富与外汇 → 币种」 |
+| 产品 | 存款 5 / 贷款 3 / 理财 2 条 | 后台对应列表页 |
+| 当日利率 | `app_cmspro_vbank_interest_rates` 有当日记录 | 前台「利率汇率」页 |
+| 后台菜单 | 「虚拟银行」父菜单 + 12 个子菜单 | 后台侧边栏 |
+| 用户中心菜单 | 「我的银行」父菜单 + 6 个子菜单 | 用户中心侧边栏 |
+| 前台路由 | 3 个公开页面可匿名访问 | 浏览器访问 |
+
+> 若需要以 SQL 方式预建表（如 CI 环境），可执行 `sql/migrations/V1_0_0__init_bank_schema.sql`；回滚脚本为 `sql/rollback/R1_0_0__drop_bank_schema.sql`，**执行回滚前必须先备份**。
+
+---
+
+## 三、后台配置
+
+### 3.1 资金底座切换（关键配置）
+
+进入「虚拟银行 → 系统设置」，在「资金底座」下拉框选择：
+
+| 选项 | 说明 | 前提 |
+|------|------|------|
+| 独立账本（内置钱包） | 默认。钱包余额记在应用自有 `wallets` 表，完全独立 | 无 |
+| 积分钱包（Points 应用） | 复用 Points 积分账户，1 积分 = 1 分 | 需安装 Points 应用并配置「积分类型 ID」 |
+| 多币种账户（Finance 应用） | 复用 Finance 余额，元⇄分按 100 换算 | 需安装 Finance 应用并配置「资金类型 ID」 |
+
+「资金底座」区域会显示三种模式的可用状态；目标依赖不可用时切换会被明确拒绝，不会静默降级。
+
+> 注意：切换底座只改变**客户钱包**落在哪套账里，银行内部的存款负债、总账、计息、报表口径不变。若站点已有存量余额，切换前应先做数据迁移与对账，否则可能出现钱包余额「看起来归零」的错觉。
+
+### 3.2 主要参数
+
+| 配置项 | 默认值 | 说明 |
+|--------|--------|------|
+| `bank_capital` | `100000000000` | 银行实收资本（分），仅安装时注入一次 |
+| `insurance_limit` | `50000000` | 每位存款人保障上限（分） |
+| `single_limit` | `100000000000` | 单笔交易限额（分），0 表示不限 |
+| `daily_limit` | `500000000000` | 单日累计限额（分），0 表示不限 |
+| `aml_threshold` | `5000000000` | 大额交易报告阈值（分） |
+| `interest_day_base` | `365` | 年计息天数 |
+| `demand_annual_rate` | `1.83` | 活期年利率（%） |
+| `allow_negative_rate` | `1` | 是否允许负利率（利率钳制范围 -1%～8%） |
+| `batch_enabled` | `1` | 关闭后后台手动触发日切/月结会被拒绝 |
+| `transfer_fee_rate` | `1.00` | 跨行转账手续费率（‰） |
+| `credit_apr` | `18.25` | 信用卡透支年利率（%） |
+
+配置项由 `SettingsService` 优先读 `config_items`，未安装或数据库不可用时回退到 `Config/vbank.php`。升级时只同步配置结构，**绝不覆盖管理员已保存的 value**。
+
+---
+
+## 四、功能验证
+
+### 4.1 后台管理端
+
+| 页面 URL | 验证要点 |
+|----------|---------|
+| `/admin/cmspro/vbank/dashboard` | 账户数、风控待处理数、提款队列数、试算平衡状态 |
+| `/admin/cmspro/vbank/customers` | 开户、KYC 审核、冻结/解冻、黑名单 |
+| `/admin/cmspro/vbank/accounts` | 账户列表、状态变更、总账科目与凭证 |
+| `/admin/cmspro/vbank/deposits` | 存款产品、存单、基准利率覆盖 |
+| `/admin/cmspro/vbank/transactions` | 交易流水、转账、冲正、清算批次、提款队列 |
+| `/admin/cmspro/vbank/cards` | 发卡、消费、账单、还款、分期 |
+| `/admin/cmspro/vbank/loans` | 贷款产品、申请、审批、放款、还款计划、还款 |
+| `/admin/cmspro/vbank/markets` | 理财产品、币种牌价、外汇委托、票据、保障基金 |
+| `/admin/cmspro/vbank/risks` | 风控事件处置、审计日志 |
+| `/admin/cmspro/vbank/reports` | 资产负债表、损益表、监管指标、报表快照 |
+| `/admin/cmspro/vbank/batches` | 手动触发 6 类批处理、查看执行摘要与失败原因 |
+| `/admin/cmspro/vbank/settings` | 21 项参数、资金底座切换 |
+
+### 4.2 用户中心端
+
+| 页面 URL | 验证要点 |
+|----------|---------|
+| `/user/cmspro/vbank/overview` | 钱包余额、活期余额、定期合计、近期交易 |
+| `/user/cmspro/vbank/accounts` | 开户、存入、取出、定期开立/支取 |
+| `/user/cmspro/vbank/transactions` | 本人交易明细、行内/跨行转账 |
+| `/user/cmspro/vbank/cards` | 申请卡片、消费、账单还款、分期 |
+| `/user/cmspro/vbank/loans` | 贷款申请、还款计划、还款 |
+| `/user/cmspro/vbank/markets` | 理财申购/赎回、汇率查询、外汇委托、票据申请 |
+
+> 用户端所有查询在控制器内强制以当前登录用户的 `customer_id` 过滤；直接传入他人 `customer_id` 或 `account_id` 会被覆盖或拒绝。
+
+### 4.3 前台展示端
+
+| 页面 URL | 内容 |
+|----------|------|
+| `/cmspro/vbank` | 银行概览、业务介绍、公开数据摘要 |
+| `/cmspro/vbank/rates` | 历史活期基准利率与外汇牌价 |
+| `/cmspro/vbank/products` | 在售存款、贷款、理财产品 |
+
+### 4.4 前台公开 API
+
+| 方法 | URL | 返回内容 |
+|------|-----|---------|
+| GET | `/api/cmspro/vbank/rates` | 最近 30 条利率 + 有效汇率牌价 |
+| GET | `/api/cmspro/vbank/products` | 在售存款/贷款/理财产品 |
+| GET | `/api/cmspro/vbank/summary` | 客户数、账户数、当日活期利率 |
+
+统一响应格式：`{"code":0,"message":"success","data":{...},"timestamp":...}`；业务异常为 `code=40001`，未预期异常为 `code=50001`。公开接口带 `throttle:60,1` 限流，且不返回任何客户明细。
+
+---
+
+## 五、核心业务流程
+
+### 5.1 存入与取出
+
+```mermaid
+sequenceDiagram
+    participant U as 客户钱包
+    participant B as 虚拟银行
+    participant L as 复式总账
+    participant Q as 提款队列
+    U->>B: 存入 amount（分）
+    B->>L: 借 1001 库存现金 / 贷 2001 吸收存款
+    B-->>U: 活期余额增加
+    U->>B: 取出 amount（分）
+    B->>L: 借 2001 吸收存款 amount
+    alt 现金足额
+        B->>L: 贷 1001 库存现金 amount
+        B-->>U: 钱包即时入账 amount
+    else 现金不足
+        B->>L: 贷 1001 库存现金 payable
+        B->>L: 贷 2003 应付待付提款 queued
+        B->>Q: 登记排队金额 queued
+        B-->>U: 钱包即时入账 payable
+    end
+```
+
+规则要点：
+
+- 存款在银行账上是**银行欠客户的钱**（吸收存款负债），受存款保障基金保护。
+- 现金判断一律以「本次记账前」的 `1001` 库存现金余额为准；排队金额从离开活期余额起不再计息。
+- 排队款按申请先后补付，补付时先同业拆入（`1001` 借 / `2004` 贷）再冲销待付负债（`2003` 借 / `1001` 贷）。
+
+### 5.2 计息与定期
+
+| 场景 | 口径 |
+|------|------|
+| 活期 | 按每日终余额逐日计提，日利率 = 年利率 ÷ `interest_day_base`；月末汇总精确值后只取整一次（银行家舍入） |
+| 定期到期 | 本金 × 锁定年利率 × 月数 ÷ 12，一次付息 |
+| 定期提前支取 | 改按存期内逐日活期利率计息，当天开当天取不计息 |
+| 封禁客户 | `customer.status != 1` 期间不计息 |
+| 年结清退 | 所有在计息定期按首尾两天都算的日数结息，本息回活期后全额退回钱包 |
+| 基准利率 | 每日围绕 2% 均值回归小幅浮动，钳制在 -1%～8%，可由管理员覆盖 |
+
+### 5.3 日终批处理
+
+| 类型 | `run_type` | 作业 |
+|------|-----------|------|
+| 日切 | 1 | 逐日计息、生成清算批次、重置当日累计交易额 |
+| 月结 | 2 | 活期结息、信用卡账单、贷款逾期检查、报表快照 |
+| 年结 | 3 | 存款清退 + 报表快照 |
+| 清退 | 4 | 定期结息 + 活期全额退回钱包 |
+| 队列补付 | 5 | 同业拆入后补付提款队列 |
+| 保障处置 | 6 | 按同一时刻快照分配存款保障基金，**整个存续期只做一次** |
+
+每次执行在 `app_cmspro_vbank_batch_runs` 留痕：执行编号、类型、账务日、开始/结束时间、状态（1 运行中 / 2 成功 / 3 失败）、执行摘要 JSON 或失败原因，并写入审计日志。
+
+---
+
+## 六、测试与验证
+
+```bash
+cd <CMSPRO 项目根目录>
+php artisan test app/Apps/CmsproVbank/Tests
+```
+
+- 必须使用项目根目录的 `phpunit.xml`（`DB_CONNECTION=sqlite`、`DB_DATABASE=:memory:`），**不要**使用 `phpunit --no-configuration` 绕过配置。
+- 测试基类 `Tests/Feature/VbankTestCase.php` 通过 `RefreshDatabase` + `Install::install()` 幂等建表，并手动注册应用 `ServiceProvider` 以加载路由与视图。
+- 当前基线：13 个测试文件、100 个用例、505 个断言，全部通过。
+- 若需全量语法检查：对 `app/Apps/CmsproVbank/` 下所有 PHP 文件执行 `php -l`（当前 127 个文件全部通过）。
+
+---
+
+## 七、卸载验证
+
+在后台「应用管理」卸载 `cmspro.vbank`，或直接调用 `Install::uninstall()`。卸载后核对：
+
+| 检查项 | 期望结果 |
+|--------|---------|
+| 业务表 | 32 张 `app_cmspro_vbank_*` 表全部删除（逆序 `dropIfExists`） |
+| 配置项 | `config_items` 中 `app_cmspro_vbank_%` 全部清除 |
+| 配置组 | `config_groups` 中 `app_id='cmspro.vbank'` 全部清除 |
+| 菜单 | 后台/用户中心/前台菜单项全部移除 |
+| 钩子 | 以第 4 参 `app_id` 注册的钩子被批量摘除 |
+| 框架文件 | 无任何改动 |
+
+> 卸载会**删除全部银行数据**。生产环境执行前请先备份数据库，或改用「禁用」保留数据。
+
+---
+
+## 八、目录结构
+
+```
+CmsproVbank/
+├── manifest.json                  # 应用声明（菜单/配置组/权限/路由/依赖）
+├── ServiceProvider.php            # 服务提供者（三终端路由/视图/单例/钩子）
+├── Install.php                    # 安装/卸载/升级（迁移兜底+配置三向同步+种子）
+├── Hooks.php                      # 系统 Filter / Action 注册
+├── Config/vbank.php               # 默认参数兜底（apps.cmspro.vbank）
+├── Routes/                        # admin / admin_api / user / user_api / home / home_api
+├── Controllers/                   # Controller 基类 + Admin/User/Home/HomeApi 共 20 个控制器
+├── Services/                      # 22 个服务类 + Contracts/ + Drivers/
+├── Models/                        # 32 个 Eloquent 模型
+├── Migrations/                    # 8 组幂等建表迁移
+├── Views/                         # 后台 12 + 用户中心 6 + 前台 3 共 21 个 Blade 页面
+├── Tests/                         # Unit + Feature 共 13 个测试文件、100 个用例
+├── sql/
+│   ├── migrations/V1_0_0__init_bank_schema.sql   # MySQL 升级脚本
+│   └── rollback/R1_0_0__drop_bank_schema.sql    # MySQL 回滚脚本
+├── doc/                           # 三类应用文档
+├── Assets/                        # 静态资源预留
+└── Console/                       # 命令预留
+```
+
+---
+
+## 九、常见问题
+
+**Q：安装后前台页面能打开，但所有接口返回「数据表不存在」？**
+A：应用迁移由 `Install::runMigrations()` 兜底执行。请确认是通过后台安装流程启用的，而不是直接把目录拷进 `app/Apps/`。可重新点击「安装/升级」或手动执行 `sql/migrations/V1_0_0__init_bank_schema.sql`。
+
+**Q：为什么客户存入时提示「钱包余额不足」？**
+A：资金底座默认是「独立账本」，钱包余额在应用自有 `wallets` 表中，初始为 0。需先通过该底座的充值途径给客户钱包入账，或在测试/演示环境中用 `WalletService::credit()` 注入仿真资金。切换到 Points / Finance 底座后，钱包余额会改读对应应用的账户。
+
+**Q：切换资金底座后，原来的余额去哪了？**
+A：三套底座是互相独立的账本。切换只改变后续读写目标，不会自动迁移存量余额。生产环境切换前必须停机做余额迁移与对账。
+
+**Q：取出时提示「部分进入提款队列」，钱什么时候到账？**
+A：银行库存现金不足时，未付部分按申请先后排队。管理员在「日终批处理」执行类型 5「队列补付」（或调用 `BatchService::processQueue()`）后，同业拆入资金并补付到钱包。排队期间该金额不再计息。
+
+**Q：为什么月末利息和「余额 × 日利率 × 天数」手算差 1 分？**
+A：逐日利息按放大 10000 倍的整数累计，月末汇总后只做一次银行家舍入（四舍六入、逢五取偶），不是逐日取整相加；另外封禁客户当日不计息。
+
+**Q：日终批处理点不动？**
+A：检查「系统设置 → 允许日终批处理」是否为开启；关闭时 `BatchService::run()` 会直接抛出「日终批处理已在后台关闭」。
+
+**Q：存款保障基金可以处置多次吗？**
+A：**不可以**。`disposeInsuranceFund()` 检测到任一 `disposed=1` 的记录即拒绝，整个应用存续期只处置一次。
+
+**Q：测试报「SQLITE 不支持 ALTER TABLE COMMENT」？**
+A：迁移已对非 SQLite 驱动做条件判断；若仍报错，请确认没有绕过 `Install::install()` 手工执行迁移，且使用的是项目根目录的 `phpunit.xml`。
+
+---
+
+## 十、版本历史
+
+| 版本 | 日期 | 说明 |
+|------|------|------|
+| 1.0.0 | 2026-11-08 | 初始版本，交付三终端、全业务模块、SQL 升级/回滚脚本与应用级测试 |

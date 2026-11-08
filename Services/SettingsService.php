@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Apps\CmsproVbank\Services;
+
+use App\Apps\CmsproVbank\Models\AuditLog;
+use App\Models\ConfigItem;
+
+/**
+ * 虚拟银行 · 参数服务
+ *
+ * 读取优先级：后台设置页写入 config_items 的值 > Config/vbank.php 默认值。
+ * 数据库不可用时（安装前/测试早期）自动回退到默认值，保证应用可用。
+ */
+class SettingsService
+{
+    /** 配置项 code 前缀，与 Install::seedDefaultConfigs() 的前缀化规则一致 */
+    public const CODE_PREFIX = 'app_cmspro_vbank_';
+
+    /** 请求内缓存，避免同一请求重复查库 */
+    private array $cache = [];
+
+    public function get(string $key, mixed $default = null): mixed
+    {
+        if (array_key_exists($key, $this->cache)) {
+            return $this->cache[$key];
+        }
+
+        $fallback = config('apps.cmspro.vbank.' . $key, $default);
+        try {
+            $item = ConfigItem::where('code', self::CODE_PREFIX . $key)->first();
+            $value = $item ? $item->value : $fallback;
+        } catch (\Throwable $e) {
+            $value = $fallback;
+        }
+
+        return $this->cache[$key] = $value;
+    }
+
+    public function intVal(string $key): int
+    {
+        return (int) $this->get($key, 0);
+    }
+
+    public function floatVal(string $key): float
+    {
+        return (float) $this->get($key, 0);
+    }
+
+    public function stringVal(string $key): string
+    {
+        return (string) $this->get($key, '');
+    }
+
+    public function boolVal(string $key): bool
+    {
+        return (int) $this->get($key, 0) === 1;
+    }
+
+    /**
+     * 返回全部可配置键的当前值（后台设置页展示用）
+     */
+    public function all(): array
+    {
+        $keys = array_keys((array) config('apps.cmspro.vbank', []));
+        $result = [];
+        foreach ($keys as $key) {
+            $result[$key] = $this->get($key);
+        }
+
+        return $result;
+    }
+
+    /**
+     * 保存参数：只更新 value，不改动配置结构（结构是 manifest.json 的职责）
+     */
+    public function save(array $values, int $operatorId = 0): array
+    {
+        $allowed = array_keys((array) config('apps.cmspro.vbank', []));
+        $saved = [];
+
+        foreach ($values as $key => $value) {
+            if (! in_array($key, $allowed, true)) {
+                continue;
+            }
+
+            $item = ConfigItem::where('code', self::CODE_PREFIX . $key)->first();
+            if (! $item) {
+                continue;
+            }
+
+            $item->value = is_scalar($value) ? (string) $value : '';
+            $item->save();
+            $this->cache[$key] = $item->value;
+            $saved[$key] = $item->value;
+        }
+
+        if ($saved !== []) {
+            AuditLog::create([
+                'operator_type' => $operatorId > 0 ? 1 : 3,
+                'operator_id' => $operatorId,
+                'module' => 'settings',
+                'action' => '保存银行参数',
+                'target_id' => 0,
+                'detail' => '更新 ' . count($saved) . ' 项参数',
+                'ip' => '',
+            ]);
+        }
+
+        return $saved;
+    }
+}

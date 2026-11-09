@@ -111,20 +111,23 @@ class SettingsService
     }
 
     /**
-     * 返回全部可配置键的中文展示元信息（名称、控件类型、提示）。
+     * 返回全部可配置键的中文展示元信息（名称、控件类型、提示、下拉选项）。
      *
      * 名称取自 config_items.name —— 安装时由 manifest.json → config_groups.items[].title
      * 三向同步写入，因此后台设置页的中文名称与配置声明保持单一数据源，不需要在前端
      * 再维护一份 key → 中文 的硬编码映射。数据库不可用或记录缺失时回退为配置键本身，
      * 保证任何状态下设置页都能渲染，不抛 500。
      *
-     * @return array<string, array{name: string, type: string, tips: string}>
+     * type 为 select 的字段额外回传 options，供前端渲染下拉框；其余类型不携带
+     * options，避免前端把文本/数字字段误渲染成下拉框。
+     *
+     * @return array<string, array{name: string, type: string, tips: string, options?: array}>
      */
     public function meta(): array
     {
         try {
             $items = ConfigItem::where('code', 'like', self::CODE_PREFIX . '%')
-                ->get(['code', 'name', 'type', 'tips'])
+                ->get(['code', 'name', 'type', 'tips', 'options'])
                 ->keyBy('code');
         } catch (\Throwable $e) {
             $items = collect();
@@ -134,15 +137,53 @@ class SettingsService
         foreach (self::ALLOWED_KEYS as $key) {
             $item = $items->get(self::CODE_PREFIX . $key);
             $name = $item ? trim((string) $item->name) : '';
+            $type = $item ? (string) $item->type : 'text';
 
             $result[$key] = [
                 'name' => $name !== '' ? $name : $key,
-                'type' => $item ? (string) $item->type : 'text',
+                'type' => $type,
                 'tips' => $item ? (string) $item->tips : '',
             ];
+
+            // 仅下拉类型携带选项；options 可能是 JSON 字符串或已转换的数组
+            if ($type === 'select') {
+                $result[$key]['options'] = $this->normalizeOptions($item ? $item->options : null);
+            }
         }
 
         return $result;
+    }
+
+    /**
+     * 归一化下拉选项为 [{label, value}, ...]，过滤掉缺值的脏数据。
+     */
+    private function normalizeOptions(mixed $raw): array
+    {
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : [];
+        }
+
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $options = [];
+        foreach ($raw as $option) {
+            if (! is_array($option) || ! array_key_exists('value', $option)) {
+                continue;
+            }
+
+            $value = (string) $option['value'];
+            $label = trim((string) ($option['label'] ?? ''));
+
+            $options[] = [
+                'label' => $label !== '' ? $label : $value,
+                'value' => $value,
+            ];
+        }
+
+        return $options;
     }
 
     /**

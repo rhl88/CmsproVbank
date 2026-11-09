@@ -1,7 +1,7 @@
 # CmsPro 虚拟银行应用扩展指南
 
-> 版本：1.1.2 | 更新日期：2026-11-10
-> 适用应用：`CmsproVbank` v1.1.2+（应用 ID `cmspro.vbank`）
+> 版本：1.1.3 | 更新日期：2026-11-10
+> 适用应用：`CmsproVbank` v1.1.3+（应用 ID `cmspro.vbank`）
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 ---
@@ -490,3 +490,4 @@ v1.1.0 的机构层是这一规范的范例：新增 `Migrations/2026_11_10_0000
 | 1.1.0 | 2026-11-10 | 开发团队 | 补充 `BankInstitutionService` 门面与方法签名、开设银行调用示例、5 个新 Action 钩子、机构层数据模型与常量、新增业务域接线清单、多银行独立账本扩展路径 |
 | 1.1.1 | 2026-11-10 | 开发团队 | 新增 `SettingsService::meta()` 元信息接口约定：新增配置项时必须同时声明 manifest `title` / `tips`，否则设置页回退显示配置键 |
 | 1.1.2 | 2026-11-10 | 开发团队 | 报表页 UI 约定：`balance-sheet` 接口的 `items` 直接作为科目明细数据源；新增报表可视化时沿用 `.vb-card` / `.vb-stat` / `.vb-ind-*` 组件类与「分 → 亿元/万元/元」金额口径 |
+| 1.1.3 | 2026-11-10 | 开发团队 | `SettingsService::meta()` 对 `type=select` 的配置项回传 `options`（归一化为 `[{label,value}]`）；新增 select 类型配置时只改 manifest，设置页自动渲染下拉框 |

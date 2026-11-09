@@ -34,7 +34,6 @@
 <body>
 <div class="pear-container">
 
-    <div class="vbank-card"><h3>资金底座（后台可切换）</h3><div id="modeList"></div></div>
     <div class="vbank-card"><h3>银行参数设置</h3>
         <p>表单名称与说明取自应用配置声明（manifest.json），金额一律以「分」为单位，利率填百分比数值。</p>
         <form class="layui-form" lay-filter="vbankForm" id="settingForm" style="max-width:760px;"></form>
@@ -70,14 +69,30 @@ layui.use(['form', 'layer', 'jquery'], function () {
     });
     $.getJSON('/api/admin/cmspro/vbank/settings', function (res) {
         if (res.code !== 0) { layer.msg(res.message || '加载失败', { icon: 2 }); return; }
-        var d = res.data, html = '';
-        d.modes.forEach(function (m) {
-            html += '<p><label style="margin-right:10px;"><input type="radio" name="ledger_mode" value="' + m.mode + '"' + (m.current ? ' checked' : '') + (m.available ? '' : ' disabled') + '> ' + m.label + '</label><span class="vbank-hint">' + (m.available ? '可用' : '不可用：依赖应用未安装') + '</span></p>';
-        });
-        $('#modeList').html(html);
-        var fields = '', meta = d.meta || {};
+        var d = res.data, meta = d.meta || {};
+        // 资金底座可用性：依赖应用未安装的模式在下拉项中标为不可选
+        var modeState = {};
+        (d.modes || []).forEach(function (m) { modeState[m.mode] = m; });
+
+        // 按 meta.type 分派控件，当前仅 select 走下拉，其余保持文本输入
+        function buildControl(key, item, value) {
+            if (item.type === 'select') {
+                var opts = Array.isArray(item.options) ? item.options : [];
+                var options = opts.map(function (o) {
+                    var st = modeState[o.value];
+                    var disabled = (st && st.available === false) ? ' disabled' : '';
+                    var selected = (String(o.value) === String(value)) ? ' selected' : '';
+                    var suffix = (st && st.available === false) ? '（不可用：依赖应用未安装）' : '';
+                    return '<option value="' + esc(o.value) + '"' + selected + disabled + '>' + esc(o.label + suffix) + '</option>';
+                }).join('');
+                return '<select name="' + esc(key) + '" lay-filter="vbank-' + esc(key) + '" lay-verify="required">' + options + '</select>';
+            }
+
+            return '<input type="text" name="' + esc(key) + '" value="' + esc(value) + '" class="layui-input" autocomplete="off">';
+        }
+
+        var fields = '';
         Object.keys(d.settings).forEach(function (key) {
-            if (key === 'ledger_mode') return;
             var item = meta[key] || {};
             var label = item.name || key;
             var tips = item.tips || '';
@@ -85,20 +100,26 @@ layui.use(['form', 'layer', 'jquery'], function () {
             fields += '<div class="layui-form-item">'
                 + '<label class="layui-form-label" title="' + esc(label) + '">' + esc(label) + '</label>'
                 + '<div class="layui-input-block">'
-                + '<input type="text" name="' + esc(key) + '" value="' + esc(value) + '" class="layui-input" autocomplete="off">'
+                + buildControl(key, item, value)
                 + (tips ? '<div class="vbank-field-tip">' + esc(tips) + '</div>' : '')
                 + '</div></div>';
         });
         $('#settingForm').html(fields);
+        // 必须重新渲染，Layui 才会把原生 select 转成下拉组件
         form.render();
+        hidePermButtons();
     });
     var saving = false;
     $('#btnSave').on('click', function () {
         if (saving) return;
         var data = {};
         $('#settingForm').serializeArray().forEach(function (i) { data[i.name] = i.value; });
-        var mode = $('input[name="ledger_mode"]:checked').val();
-        if (mode) data.ledger_mode = mode;
+        // jQuery/serializeArray 会跳过 disabled 选项，而后端才具备模式可用性终裁权：
+        // 这里直接读原生 DOM 的 value，确保资金底座一定随表单提交（jQuery .val() 对
+        // disabled 选项会返回空串，故不能用它）。
+        $('#settingForm select').each(function () {
+            data[this.name] = this.value;
+        });
         saving = true;
         $('#btnSave').addClass('layui-btn-disabled').attr('disabled', true);
         var loadIndex = layer.load(2);

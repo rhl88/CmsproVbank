@@ -1,7 +1,7 @@
 # CmsPro 虚拟银行应用扩展指南
 
-> 版本：1.1.5 | 更新日期：2026-11-10
-> 适用应用：`CmsproVbank` v1.1.5+（应用 ID `cmspro.vbank`）
+> 版本：1.1.6 | 更新日期：2026-11-10
+> 适用应用：`CmsproVbank` v1.1.6+（应用 ID `cmspro.vbank`）
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 ---
@@ -493,3 +493,4 @@ v1.1.0 的机构层是这一规范的范例：新增 `Migrations/2026_11_10_0000
 | 1.1.3 | 2026-11-10 | 开发团队 | `SettingsService::meta()` 对 `type=select` 的配置项回传 `options`（归一化为 `[{label,value}]`）；新增 select 类型配置时只改 manifest，设置页自动渲染下拉框 |
 | 1.1.4 | 2026-11-10 | 开发团队 | 跨应用下拉选项约定：`resolveDynamicOptions()` 中登记的字段实时查询目标应用业务表，未安装/表缺失时降级为空；这些字段的控件类型由代码固定为 select，不受 `config_items.type` 同步状态影响 |
 | 1.1.5 | 2026-11-10 | 开发团队 | 列表页关联用户展示约定：只关联 user_id 的列表在服务层用 `whereIn` 批量补 username/nickname，禁止逐行查询；展示层用 username，nickname 作 title 提示 |
+| 1.1.6 | 2026-11-10 | 开发团队 | 列表行内操作约定：操作列按钮用 `lay-event` 触发 `table.on('tool')`，把当前行 `obj.data` 传给统一弹窗；作用于当前行的字段自动带入并置只读，跨实体操作（如按存单支取）单独留空 |

@@ -1,6 +1,6 @@
 # 虚拟银行 应用文档
 
-> 应用ID：`cmspro.vbank` | 文档版本：1.1.5 | 应用版本：1.1.5 | 依赖：PHP ≥ 8.3、CmsPro ≥ 5.0.0；可选：Points、Finance
+> 应用ID：`cmspro.vbank` | 文档版本：1.1.6 | 应用版本：1.1.6 | 依赖：PHP ≥ 8.3、CmsPro ≥ 5.0.0；可选：Points、Finance
 
 - 官方地址：https://www.cmspro.cn/apps/cmspro.vbank
 - 本应用基于 CMSPRO 运行，请先安装 [CMSPRO](https://www.cmspro.cn/help/2)
@@ -174,3 +174,4 @@ CmsproVbank/
 | 1.1.3 | 2026-11-10 | 后台「资金底座」由单选框改为表单内下拉框：`SettingsService::meta()` 为 select 类型回传 options，设置页按 `meta.type` 分派控件；依赖未安装的模式在下拉项标注不可用；修复 disabled 选项被 `serializeArray()` 跳过导致资金底座提交丢失的缺陷 |
 | 1.1.4 | 2026-11-10 | 「积分类型」「资金类型」改为下拉框：选项动态取自 Points / Finance 应用真实数据，未安装时降级为空且不阻断设置页；`meta()` 对这两个跨应用字段强制按 select 渲染，不依赖数据库类型同步 |
 | 1.1.5 | 2026-11-10 | 开设申请列表「申请人」列由 user_id 改为显示用户名，悬停显示昵称；服务层按当前页批量取用户，避免逐行查询；昵称为空时退回显示用户名 |
+| 1.1.6 | 2026-11-10 | 用户端「我的账户」列表新增操作列：每行提供存入/取出/开立定期/提前支取，前三项自动带入并锁定当前行账户 ID，提前支取自填存单 ID；移除顶部工具栏，保留开户入口 |

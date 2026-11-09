@@ -1,7 +1,7 @@
 # 虚拟银行应用 · 特性清单
 
-> 版本：1.1.1 | 更新日期：2026-11-10
-> 应用版本：1.1.1 | 应用 ID：`cmspro.vbank`
+> 版本：1.1.2 | 更新日期：2026-11-10
+> 应用版本：1.1.2 | 应用 ID：`cmspro.vbank`
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 > 本文档系统整理 CmsPro v5 应用开发框架的应用特性，并逐项标注本应用中的对应实现位置，作为应用开发、验收与二次开发的官方参考。
@@ -313,7 +313,7 @@ v1.1.0 新增 3 项开设银行参数：`bank_apply_enabled`（是否开放用�
 | 外汇 | 币种、牌价、结售汇、跨境汇款 | `FxService` |
 | 票据与贸易融资 | 票据登记、背书/承兑/作废、贴现、兑付 | `TradeService` |
 | 风控合规 | 单笔/单日限额、AML 大额事件、审计日志 | `RiskService` |
-| 财务报表 | 资产负债表、损益表、监管指标、快照 | `ReportService` |
+| 财务报表 | 资产负债表（含科目余额明细表）、损益表（含收支占比条）、监管指标（含参考线与阈值着色）、报表快照；双列网格布局，金额按亿元/万元/元自适应 | `ReportService`、`Views/Admin/reports/index.blade.php` |
 | 日终批处理 | 日切、月结、年结、清退、提款队列补付、存款保障基金一次性处置 | `BatchService` |
 | 银行机构与开设（v1.1.0） | 官方直开、用户申请、后台审批/驳回、撤销、状态机、所有者资料维护、公开名录、待审待办 | `BankInstitutionService`、`Controllers/{Admin,User}/BankController.php` |
 

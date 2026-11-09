@@ -454,6 +454,100 @@ class BankInstitutionService
     }
 
     /**
+     * 银行经营面板：仅机构所有者本人可查看。
+     *
+     * 统计口径全部按 accounts.bank_id 过滤，只统计本行账户，不掺入其它机构；
+     * 账户与客户列表同样限定本行，避免所有者看到全站数据。
+     */
+    public function console(int $userId, int $bankId): array
+    {
+        $bank = Bank::find($bankId);
+        if (! $bank) {
+            throw new BankException('银行机构不存在');
+        }
+        if ($userId <= 0 || (int) $bank->owner_user_id !== $userId) {
+            throw new BankException('只能查看本人名下银行的经营面板');
+        }
+
+        // 本行账户：只统计状态正常的活期账户余额作为存款规模
+        $accountQuery = \App\Apps\CmsproVbank\Models\Account::where('bank_id', $bankId);
+
+        $accounts = (clone $accountQuery)->orderBy('id', 'desc')->limit(200)
+            ->get(['id', 'account_no', 'customer_id', 'bank_id', 'account_type', 'balance', 'available', 'status', 'open_date'])
+            ->toArray();
+
+        $accountCount = (clone $accountQuery)->count();
+        $depositBalance = (int) (clone $accountQuery)->where('status', 1)->sum('balance');
+
+        // 客户数：本行账户去重后的客户数
+        $customerIds = (clone $accountQuery)->distinct()->pluck('customer_id')->filter()->all();
+        $customers = $customerIds === []
+            ? []
+            : \App\Apps\CmsproVbank\Models\Customer::whereIn('id', $customerIds)
+                ->orderBy('id', 'desc')->limit(200)
+                ->get(['id', 'customer_no', 'real_name', 'customer_type', 'kyc_status', 'status', 'create_time'])
+                ->toArray();
+
+        // 贷款余额：本行客户名下未结清贷款的剩余本金合计
+        $loanBalance = $customerIds === []
+            ? 0
+            : (int) \App\Apps\CmsproVbank\Models\Loan::whereIn('customer_id', $customerIds)
+                ->whereIn('status', [3, 4, 5])->sum('outstanding_principal');
+
+        // 今日交易笔数：本行账户当天的流水
+        $accountIds = (clone $accountQuery)->pluck('id')->all();
+        $today = gmdate('Y-m-d');
+        $todayTransactions = $accountIds === []
+            ? 0
+            : \App\Apps\CmsproVbank\Models\Transaction::whereIn('account_id', $accountIds)
+                ->where('business_date', $today)->count();
+
+        return [
+            'bank' => $bank->toArray(),
+            'stats' => [
+                'customers' => count($customerIds),
+                'accounts' => $accountCount,
+                'deposit_balance' => $depositBalance,
+                'loan_balance' => $loanBalance,
+                'today_transactions' => $todayTransactions,
+            ],
+            'customers' => $customers,
+            'accounts' => $accounts,
+        ];
+    }
+
+    /**
+     * 管理员维护银行机构资料：与所有者白名单一致，状态/资本/归属/代码仍由专用流程管理。
+     */
+    public function adminUpdate(int $bankId, array $data, int $adminId): Bank
+    {
+        $bank = $this->find($bankId);
+        if ((int) $bank->status === Bank::STATUS_CLOSED) {
+            throw new BankException('已注销的银行机构不可维护');
+        }
+
+        foreach ($data as $field => $value) {
+            if (! in_array($field, self::PROFILE_FIELDS, true)) {
+                continue;
+            }
+            $value = trim((string) $value);
+            if ($field === 'short_name' && mb_strlen($value) > 25) {
+                throw new BankException('银行简称不得超过 25 个字符');
+            }
+            if (in_array($field, ['logo', 'intro', 'remark'], true) && mb_strlen($value) > 500) {
+                throw new BankException('资料内容长度超出限制');
+            }
+            $bank->{$field} = $value;
+        }
+        $bank->save();
+
+        $this->risk->audit('bank', '维护银行资料', $bank->id,
+            '管理员 ' . $adminId . ' 更新银行 ' . $bank->bank_code . ' 的资料', 2, $adminId);
+
+        return $bank;
+    }
+
+    /**
      * 银行所有者维护资料：严格白名单，状态/资本/代码/归属由后台与审批流程决定。
      */
     public function updateProfile(int $userId, int $bankId, array $data): Bank

@@ -60,7 +60,7 @@
             </form>
             <div class="layui-btn-container" style="margin: 8px 0;">
                 <button type="button" class="layui-btn layui-btn-sm layui-btn-normal op-btn" data-action="create" data-permission="cmspro.vbank.bank.manage"><i class="fa fa-university"></i> 官方开设银行</button>
-                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary op-btn" data-action="status" data-permission="cmspro.vbank.bank.manage">变更状态</button>
+                <span class="vbank-tip" style="margin-left:8px;">变更状态与维护资料请使用列表右侧「操作」列的按钮，直接作用于该行机构。</span>
             </div>
             <table id="dataTable" lay-filter="dataTable"></table>
         </div>
@@ -160,6 +160,13 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             method: 'PUT',
             fields: ['id', 'status'],
             confirm: '确认变更该银行机构状态吗？注销后不可恢复。'
+        },
+        edit: {
+            label: '维护银行机构资料',
+            url: '/api/admin/cmspro/vbank/banks/{id}',
+            method: 'PUT',
+            fields: ['id', 'short_name', 'contact_name', 'contact_phone', 'intro', 'remark'],
+            optional: ['contact_name', 'contact_phone', 'intro', 'remark']
         }
     };
 
@@ -188,7 +195,12 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 return '<span class="layui-badge layui-bg-' + v[0] + '">' + v[1] + '</span>';
             }},
             {field:'open_date', title:'开业日期', minWidth:130},
-            {field:'create_time', title:'创建时间', minWidth:170}
+            {field:'create_time', title:'创建时间', minWidth:170},
+            {title:'操作', width:200, fixed:'right', align:'center', templet: function (d) {
+                return '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal row-op" lay-event="detail" data-id="' + d.id + '"><i class="fa fa-eye"></i> 详情</button>'
+                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary row-op" lay-event="status" data-id="' + d.id + '" data-status="' + d.status + '">状态</button>'
+                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary row-op" lay-event="edit" data-id="' + d.id + '">资料</button>';
+            }}
         ]],
         parseData: function (res) {
             return { code: res.code === 0 ? 0 : 1, msg: res.msg || res.message || '', count: res.count || 0, data: res.data || [] };
@@ -213,6 +225,90 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         currentIndex = layer.open({ shade: [0.5, '#000'], shadeClose: 0, closeBtn: 1, type: 1, title: cfg.label, area: ['620px', '500px'], content: $('#formPanel'), success: function () { $('#formPanel').show(); } });
     });
     $('#btnCancel').on('click', function () { layer.close(currentIndex); });
+
+    // ------------------------------------------------------------------
+    // 行内操作：详情 / 变更状态 / 维护资料
+    // ------------------------------------------------------------------
+    var statusName = {1: '筹建', 2: '营业中', 3: '暂停营业', 4: '已注销'};
+
+    function openRowAction(action, row) {
+        var cfg = actions[action];
+        if (!cfg) return;
+        currentCfg = cfg;
+        $('#opForm')[0].reset();
+        $('#opForm .dynamic-field').hide();
+        cfg.fields.forEach(function (name) { $('#opForm .dynamic-field[data-field="' + name + '"]').show(); });
+
+        // 机构 ID 自动带入并锁定，避免改错机构
+        var $id = $('#opForm [name="id"]');
+        $id.val(row.id).attr('readonly', true).addClass('layui-disabled');
+
+        if (action === 'edit') {
+            ['short_name', 'contact_name', 'contact_phone', 'intro', 'remark'].forEach(function (name) {
+                $('#opForm [name="' + name + '"]').val(row[name] === null || row[name] === undefined ? '' : row[name]);
+            });
+        }
+        if (action === 'status') {
+            $('#opForm [name="status"]').val(String(Number(row.status) === 4 ? 3 : Number(row.status)));
+        }
+
+        var tip = '<div class="vbank-row-tip" style="padding:8px 10px;background:#f6f9ff;border:1px solid #dbe7ff;border-radius:4px;margin-bottom:12px;font-size:13px;color:#3c5a8a;line-height:1.7;">'
+            + '当前机构：<b>' + esc(row.name) + '</b>（' + esc(row.bank_code) + ' · ID ' + row.id + '）'
+            + (action === 'status' ? '<br>当前状态：' + esc(statusName[Number(row.status)] || '未知') + '；已注销机构不可再变更。' : '')
+            + (action === 'edit' ? '<br>机构代码、全称、类型、注册资本、状态与归属由专用流程管理，本表单仅维护品牌资料。' : '')
+            + '</div>';
+        $('#opForm .vbank-row-tip').remove();
+        $('#opForm').prepend('<div class="vbank-row-tip">' + tip + '</div>');
+
+        form.render();
+        currentIndex = layer.open({ shade: [0.5, '#000'], shadeClose: 0, closeBtn: 1, type: 1, title: cfg.label, area: ['620px', '500px'], content: $('#formPanel'), success: function () { $('#formPanel').show(); } });
+    }
+
+    function esc(v) {
+        return String(v === null || v === undefined ? '' : v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function showBankDetail(row) {
+        var loadIdx = layer.load(2);
+        $.getJSON('/api/admin/cmspro/vbank/banks/' + row.id, function (res) {
+            layer.close(loadIdx);
+            if (res.code !== 0) { layer.msg(res.message || '详情加载失败', { icon: 2 }); return; }
+            var d = res.data;
+            var typeName = Number(d.bank_type) === 1 ? '官方银行' : '用户开设';
+            var sourceName = Number(d.source) === 1 ? '后台直开' : '申请审批';
+            var rows = [
+                ['机构 ID', d.id],
+                ['机构代码', esc(d.bank_code)],
+                ['银行全称', esc(d.name)],
+                ['银行简称', esc(d.short_name || '—')],
+                ['机构类型', typeName],
+                ['来源', sourceName],
+                ['所有者用户 ID', d.owner_user_id],
+                ['负责人', esc(d.contact_name || '—')],
+                ['联系电话', esc(d.contact_phone || '—')],
+                ['注册资本（分）', d.capital],
+                ['状态', statusName[Number(d.status)] || '未知'],
+                ['开业日期', esc(d.open_date || '—')],
+                ['创建时间', esc(d.create_time || '—')],
+                ['银行简介', esc(d.intro || '—')],
+                ['备注', esc(d.remark || '—')]
+            ];
+            var html = '<div style="padding:15px;max-height:480px;overflow-y:auto;">'
+                + '<table class="layui-table" style="margin:0;"><tbody>'
+                + rows.map(function (r) {
+                    return '<tr><td style="width:150px;color:#5f5f5f;white-space:nowrap;">' + r[0] + '</td><td>' + r[1] + '</td></tr>';
+                }).join('')
+                + '</tbody></table></div>';
+            layer.open({ type: 1, shade: [0.5, '#000'], shadeClose: 1, closeBtn: 1, title: '银行机构详情 · ' + esc(d.name), area: ['560px', '560px'], content: html });
+        }).fail(function () { layer.close(loadIdx); layer.msg('详情加载失败，请稍后重试', { icon: 2 }); });
+    }
+
+    table.on('tool(dataTable)', function (obj) {
+        if (obj.event === 'detail') { showBankDetail(obj.data); return; }
+        openRowAction(obj.event, obj.data);
+    });
 
     function doSubmit() {
         if (!currentCfg || submitting) return;

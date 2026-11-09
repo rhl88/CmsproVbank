@@ -55,6 +55,14 @@ class BankController extends Controller
     }
 
     /**
+     * 银行经营面板：仅机构所有者本人可查看。
+     */
+    public function console(int $id): mixed
+    {
+        return $this->attempt(fn () => $this->ok($this->bank->banks()->console($this->userId(), $id)));
+    }
+
+    /**
      * 所有者维护资料：字段白名单由 BankInstitutionService::PROFILE_FIELDS 统一定义。
      */
     public function update(Request $request, int $id): mixed

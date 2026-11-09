@@ -140,6 +140,7 @@ Route::middleware(EnsureVbankPermission::class . ':cmspro.vbank.bank.manage')->g
     Route::get('/banks', [BankController::class, 'list'])->name('banks.list');
     Route::post('/banks', [BankController::class, 'store'])->name('banks.store');
     Route::get('/banks/{id}', [BankController::class, 'show'])->whereNumber('id')->name('banks.show');
+    Route::put('/banks/{id}', [BankController::class, 'update'])->whereNumber('id')->name('banks.update');
     Route::put('/banks/{id}/status', [BankController::class, 'updateStatus'])->whereNumber('id')->name('banks.status');
     Route::get('/bank-applications', [BankController::class, 'applications'])->name('bank-applications.list');
     Route::post('/bank-applications/{id}/approve', [BankController::class, 'approve'])->whereNumber('id')->name('bank-applications.approve');

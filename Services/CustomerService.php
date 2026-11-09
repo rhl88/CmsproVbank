@@ -24,6 +24,33 @@ class CustomerService
     }
 
     /**
+     * 解析开户银行：仅允许「本人名下且营业中」的银行，否则回退官方银行。
+     *
+     * 不让用户凭 bank_id 把账户挂到任意机构（含他人开设的银行）；
+     * 校验失败静默回退而非报错，保证开户不因银行选择异常而失败。
+     */
+    private function resolveBankId(int $userId, int $bankId): int
+    {
+        if ($bankId > 0 && $userId > 0) {
+            $owned = \App\Apps\CmsproVbank\Models\Bank::where('id', $bankId)
+                ->where('owner_user_id', $userId)
+                ->where('status', \App\Apps\CmsproVbank\Models\Bank::STATUS_OPERATING)
+                ->exists();
+
+            if ($owned) {
+                return $bankId;
+            }
+        }
+
+        $official = (int) \App\Apps\CmsproVbank\Models\Bank::where('bank_code', 'OFFICIAL')->value('id');
+        if ($official > 0) {
+            return $official;
+        }
+
+        return (int) \App\Apps\CmsproVbank\Models\Bank::min('id');
+    }
+
+    /**
      * 开户（客户 + 默认活期账户），重复调用返回既有客户
      */
     public function open(int $userId, array $data = []): Customer
@@ -61,6 +88,8 @@ class CustomerService
                 'overdraft_limit' => 0,
                 'daily_turnover' => 0,
                 'branch_code' => '0001',
+                // 开户时按传入 bank_id 解析归属：仅「本人名下且营业中」的银行有效，否则回退官方银行
+                'bank_id' => $this->resolveBankId($userId, (int) ($data['bank_id'] ?? 0)),
                 'open_date' => gmdate('Y-m-d'),
                 'status' => 1,
             ]);

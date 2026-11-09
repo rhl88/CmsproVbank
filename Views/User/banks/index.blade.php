@@ -98,6 +98,31 @@
 
 </div>
 
+<div id="consolePanel" style="display:none; padding: 15px;">
+    <div class="vbank-grid" id="consoleStats" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));"></div>
+    <div class="vbank-card" style="margin-top: 10px;">
+        <h3><i class="fa fa-users"></i> 本行客户（最近 200 名）</h3>
+        <div class="vbank-table-wrap" style="max-height: 180px; overflow-y: auto;">
+            <table class="vbank-table">
+                <thead><tr><th>客户号</th><th>姓名</th><th>类型</th><th>KYC</th><th>状态</th><th>开户时间</th></tr></thead>
+                <tbody id="consoleCustomers"><tr><td colspan="6" class="vbank-empty">加载中…</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="vbank-card" style="margin-top: 10px;">
+        <h3><i class="fa fa-credit-card"></i> 本行账户（最近 200 个）</h3>
+        <div class="vbank-table-wrap" style="max-height: 180px; overflow-y: auto;">
+            <table class="vbank-table">
+                <thead><tr><th>账号</th><th>客户</th><th>类型</th><th>余额（元）</th><th>可用（元）</th><th>状态</th><th>开户日期</th></tr></thead>
+                <tbody id="consoleAccounts"><tr><td colspan="7" class="vbank-empty">加载中…</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+    <div style="text-align:right; margin-top: 8px;">
+        <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnCloseConsole">关闭</button>
+    </div>
+</div>
+
 <div id="editPanel" style="display:none; padding: 15px;">
     <form class="layui-form" id="editForm">
         <input type="hidden" name="id" value="0">
@@ -169,7 +194,9 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 '<span class="layui-badge layui-bg-green">' + esc(bankStatusText[b.status] || '未知') + '</span>' +
                 '<div class="vbank-meta">代码 ' + esc(b.bank_code) + ' · 注册资本 ' + yuan(b.capital) + ' 元 · 开业 ' + esc(b.open_date || '—') + '</div>' +
                 '<div class="vbank-meta">' + esc(b.intro || '暂无简介') + '</div>' +
-                '<div style="margin-top:8px;"><button type="button" class="layui-btn layui-btn-xs layui-btn-primary btn-edit-bank" ' +
+                '<div style="margin-top:8px;">' +
+                '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal btn-console-bank" data-id="' + b.id + '" data-name="' + esc(b.name) + '"><i class="fa fa-dashboard"></i> 经营面板</button>' +
+                '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary btn-edit-bank" ' +
                 'data-id="' + b.id + '" data-short="' + esc(b.short_name) + '" data-contact="' + esc(b.contact_name) + '" ' +
                 'data-phone="' + esc(b.contact_phone) + '" data-logo="' + esc(b.logo) + '" data-intro="' + esc(b.intro) + '" ' +
                 'data-remark="' + esc(b.remark) + '">维护资料</button></div></div>';
@@ -204,6 +231,52 @@ layui.use(['form', 'layer', 'jquery'], function () {
             }, 'json').fail(function () { layer.msg('请求失败，请稍后重试', { icon: 2 }); });
         });
     });
+
+    var consoleIndex = null, consoleLoading = null;
+    var kycText = {0: '未认证', 1: '待审核', 2: '已认证', 3: '已驳回'};
+    var custTypeText = {1: '个人', 2: '企业'};
+    var acctTypeText = {1: '活期', 2: '定期', 3: '贷款'};
+    var acctStatusText = {0: '销户', 1: '正常', 2: '冻结', 3: '止付'};
+
+    $(document).on('click', '.btn-console-bank', function () {
+        var id = $(this).data('id'), name = $(this).data('name');
+        consoleIndex = layer.open({ type: 1, shade: [0.5, '#000'], shadeClose: 0, closeBtn: 1, title: '经营面板 · ' + name, area: ['860px', '620px'], content: $('#consolePanel'), success: function () { $('#consolePanel').show(); } });
+        $('#consoleStats').html('<div class="vbank-empty">统计加载中…</div>');
+        $('#consoleCustomers').html('<tr><td colspan="6" class="vbank-empty">加载中…</td></tr>');
+        $('#consoleAccounts').html('<tr><td colspan="7" class="vbank-empty">加载中…</td></tr>');
+        consoleLoading = layer.load(2);
+        $.getJSON('/api/user/cmspro/vbank/banks/' + id + '/console', function (res) {
+            if (res.code !== 0) { layer.msg(res.message || '面板加载失败', { icon: 2 }); layer.close(consoleIndex); return; }
+            var d = res.data, s = d.stats;
+            $('#consoleStats').html([
+                ['客户数', s.customers],
+                ['账户数', s.accounts],
+                ['存款余额（元）', yuan(s.deposit_balance)],
+                ['贷款余额（元）', yuan(s.loan_balance)],
+                ['今日交易（笔）', s.today_transactions]
+            ].map(function (i) {
+                return '<div class="vbank-stat"><span>' + i[0] + '</span><strong>' + esc(i[1]) + '</strong></div>';
+            }).join(''));
+
+            var cs = d.customers || [];
+            $('#consoleCustomers').html(cs.length ? cs.map(function (c) {
+                return '<tr><td>' + esc(c.customer_no) + '</td><td>' + esc(c.real_name) + '</td><td>' +
+                    esc(custTypeText[c.customer_type] || '未知') + '</td><td>' + esc(kycText[c.kyc_status] || '未知') +
+                    '</td><td>' + (Number(c.status) === 1 ? '<span class="layui-badge layui-bg-green">正常</span>' : '<span class="layui-badge layui-bg-gray">停用</span>') +
+                    '</td><td>' + esc(c.create_time || '—') + '</td></tr>';
+            }).join('') : '<tr><td colspan="6" class="vbank-empty">本行暂无客户，引导客户开户时选择本行即可。</td></tr>');
+
+            var as_ = d.accounts || [];
+            $('#consoleAccounts').html(as_.length ? as_.map(function (a) {
+                return '<tr><td>' + esc(a.account_no) + '</td><td>' + esc(a.customer_id) + '</td><td>' +
+                    esc(acctTypeText[a.account_type] || '未知') + '</td><td>' + yuan(a.balance) +
+                    '</td><td>' + yuan(a.available) + '</td><td>' + esc(acctStatusText[a.status] || '未知') +
+                    '</td><td>' + esc(a.open_date || '—') + '</td></tr>';
+            }).join('') : '<tr><td colspan="7" class="vbank-empty">本行暂无账户。</td></tr>');
+        }).fail(function () { layer.msg('请求失败，请稍后重试', { icon: 2 }); layer.close(consoleIndex); })
+        .always(function () { layer.close(consoleLoading); });
+    });
+    $('#btnCloseConsole').on('click', function () { layer.close(consoleIndex); });
 
     $(document).on('click', '.btn-edit-bank', function () {
         var el = $(this);

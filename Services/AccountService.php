@@ -28,7 +28,7 @@ class AccountService
     ) {
     }
 
-    public function openAccount(int $customerId, int $type = 1, string $currency = 'CNY'): Account
+    public function openAccount(int $customerId, int $type = 1, string $currency = 'CNY', int $bankId = 0): Account
     {
         return Account::create([
             'customer_id' => $customerId,
@@ -41,11 +41,63 @@ class AccountService
             'overdraft_limit' => 0,
             'daily_turnover' => 0,
             'branch_code' => '0001',
-            // 开户时写入当前银行：默认归属官方银行，取真实主键而非硬编码 1
-            'bank_id' => $this->currentBankId(),
+            // 指定银行时须校验归属，未指定或校验不通过一律落到官方银行
+            'bank_id' => $this->resolveOpenBankId($customerId, $bankId),
             'open_date' => gmdate('Y-m-d'),
             'status' => 1,
         ]);
+    }
+
+    /**
+     * 解析开户银行：仅允许「本人名下且营业中」的银行；否则回退官方银行。
+     *
+     * 不能让用户凭 bank_id 把账户挂到任意机构（包括他人开设的银行），
+     * 因此这里做一次归属与状态校验，校验失败不报错而是静默回退，
+     * 保证开户不因银行选择异常而失败。
+     */
+    private function resolveOpenBankId(int $customerId, int $bankId): int
+    {
+        if ($bankId > 0) {
+            $userId = (int) \App\Apps\CmsproVbank\Models\Customer::where('id', $customerId)->value('user_id');
+            $owned = \App\Apps\CmsproVbank\Models\Bank::where('id', $bankId)
+                ->where('owner_user_id', $userId)
+                ->where('status', \App\Apps\CmsproVbank\Models\Bank::STATUS_OPERATING)
+                ->exists();
+
+            if ($userId > 0 && $owned) {
+                return $bankId;
+            }
+        }
+
+        return $this->currentBankId();
+    }
+
+    /**
+     * 调整账户所属银行（仅限本人账户、且账户余额为 0）。
+     *
+     * 已有资金或流水的账户不允许迁移归属，否则会造成机构间账实不符；
+     * 目标银行必须是「本人名下且营业中」，否则拒绝。
+     */
+    public function assignBank(int $userId, int $accountId, int $bankId): Account
+    {
+        [, $account] = $this->ownedAccount($userId, $accountId);
+
+        if ((int) $account->balance !== 0 || (int) $account->available !== 0) {
+            throw new BankException('账户已有资金，不可变更所属银行');
+        }
+
+        $owned = \App\Apps\CmsproVbank\Models\Bank::where('id', $bankId)
+            ->where('owner_user_id', $userId)
+            ->where('status', \App\Apps\CmsproVbank\Models\Bank::STATUS_OPERATING)
+            ->exists();
+        if (! $owned) {
+            throw new BankException('只能将账户归属到本人名下营业中的银行');
+        }
+
+        $account->bank_id = $bankId;
+        $account->save();
+
+        return $account;
     }
 
     /**

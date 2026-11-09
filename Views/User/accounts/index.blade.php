@@ -55,6 +55,13 @@
 <div id="formPanel" style="display:none;">
     <form class="layui-form" lay-filter="vbankForm" id="opForm" style="height:calc(100% - 52px);overflow-y:auto;padding:15px 15px 0;">
                 <div class="layui-form-item dynamic-field">
+                    <label class="layui-form-label">开户银行</label>
+                    <div class="layui-input-block">
+                        <select name="bank_id" lay-filter="bankIdSel"><option value="0">默认（官方银行）</option></select>
+                        <div class="vbank-field-tip" style="color:#999;font-size:12px;margin-top:4px;">选择营业中的银行后，账户将开立在该行名下；不选则归属默认银行。</div>
+                    </div>
+                </div>
+                <div class="layui-form-item dynamic-field">
                     <label class="layui-form-label">实名名称</label>
                     <div class="layui-input-block"><input type="text" name="real_name" placeholder="请输入实名名称" class="layui-input" autocomplete="off" lay-verify="required"></div>
                 </div>
@@ -131,7 +138,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         statusCode: { 401: function () { layer.msg('登录已过期', { icon: 2 }, function () { top.location.href = '/login'; }); } }
     });
     form.render();
-    var actions = {"open": {"label": "开户", "url": "/api/user/cmspro/vbank/accounts", "method": "POST", "fields": ["real_name", "cert_no", "phone", "email"]}, "deposit": {"label": "存入", "url": "/api/user/cmspro/vbank/deposit", "method": "POST", "fields": ["account_id", "amount"]}, "withdraw": {"label": "取出", "url": "/api/user/cmspro/vbank/withdraw", "method": "POST", "fields": ["account_id", "amount"], "confirm": "确认执行「取出」吗？该操作将写入业务账务，不可撤销。"}, "time": {"label": "开立定期", "url": "/api/user/cmspro/vbank/deposits", "method": "POST", "fields": ["account_id", "product_id", "amount"]}, "transfer": {"label": "转账", "url": "/api/user/cmspro/vbank/transfers", "method": "POST", "fields": ["from_account_id", "to_account_no", "amount"], "optional": ["to_bank_code", "purpose"], "confirm": "确认发起转账吗？该操作将立即从付款账户扣款，不可撤销。"}, "early": {"label": "提前支取", "url": "/api/user/cmspro/vbank/deposits/{id}/withdraw", "method": "POST", "fields": ["id"], "confirm": "确认执行「提前支取」吗？该操作将写入业务账务，不可撤销。"}};
+    var actions = {"open": {"label": "开户", "url": "/api/user/cmspro/vbank/accounts", "method": "POST", "fields": ["bank_id", "real_name", "cert_no", "phone", "email"]}, "deposit": {"label": "存入", "url": "/api/user/cmspro/vbank/deposit", "method": "POST", "fields": ["account_id", "amount"]}, "withdraw": {"label": "取出", "url": "/api/user/cmspro/vbank/withdraw", "method": "POST", "fields": ["account_id", "amount"], "confirm": "确认执行「取出」吗？该操作将写入业务账务，不可撤销。"}, "time": {"label": "开立定期", "url": "/api/user/cmspro/vbank/deposits", "method": "POST", "fields": ["account_id", "product_id", "amount"]}, "transfer": {"label": "转账", "url": "/api/user/cmspro/vbank/transfers", "method": "POST", "fields": ["from_account_id", "to_account_no", "amount"], "optional": ["to_bank_code", "purpose"], "confirm": "确认发起转账吗？该操作将立即从付款账户扣款，不可撤销。"}, "early": {"label": "提前支取", "url": "/api/user/cmspro/vbank/deposits/{id}/withdraw", "method": "POST", "fields": ["id"], "confirm": "确认执行「提前支取」吗？该操作将写入业务账务，不可撤销。"}};
     var tableIns = table.render({
         elem: '#dataTable',
         url: '/api/user/cmspro/vbank/accounts',
@@ -203,7 +210,23 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         if (tip) $('#opForm').prepend('<div class="vbank-row-tip">' + tip + '</div>');
 
         form.render();
-        currentIndex = layer.open({ shade: [0.5, '#000'], shadeClose: 0, closeBtn: 1, type: 1, title: cfg.label, area: ['560px', '580px'], content: $('#formPanel'), success: function () { $('#formPanel').show(); } });
+
+        // 开户时加载营业中的银行列表供选择；失败不阻塞开户（保留默认选项）
+        if (action === 'open') {
+            var $sel = $('#opForm [name="bank_id"]');
+            $sel.html('<option value="0">默认（官方银行）</option>');
+            $.getJSON('/api/user/cmspro/vbank/banks', { per_page: 100 }, function (res) {
+                if (res.code !== 0 || !res.data || !res.data.items || !res.data.items.data) return;
+                var html = '<option value="0">默认（官方银行）</option>';
+                res.data.items.data.forEach(function (b) {
+                    html += '<option value="' + b.id + '">' + esc(b.name) + '（' + esc(b.bank_code) + '）</option>';
+                });
+                $sel.html(html);
+                form.render('select');
+            });
+        }
+
+        currentIndex = layer.open({ shade: [0.5, '#000'], shadeClose: 0, closeBtn: 1, type: 1, title: cfg.label, area: ['560px', '620px'], content: $('#formPanel'), success: function () { $('#formPanel').show(); } });
     }
 
     // 行内操作按钮

@@ -3,6 +3,7 @@
 namespace App\Apps\CmsproVbank\Controllers\Admin;
 
 use App\Apps\CmsproVbank\Controllers\Controller;
+use App\Apps\CmsproVbank\Services\BankInstitutionService;
 use Illuminate\Http\Request;
 
 /**
@@ -65,6 +66,19 @@ class BankController extends Controller
         return $this->attempt(fn () => $this->ok(
             $this->bank->banks()->updateStatus($id, (int) $data['status'], $this->adminId()),
             '银行机构状态已更新'
+        ));
+    }
+
+    /**
+     * 管理员维护机构资料：白名单由 BankInstitutionService::PROFILE_FIELDS 统一定义。
+     */
+    public function update(Request $request, int $id): mixed
+    {
+        $data = $request->only(BankInstitutionService::PROFILE_FIELDS);
+
+        return $this->attempt(fn () => $this->ok(
+            $this->bank->banks()->adminUpdate($id, $data, $this->adminId()),
+            '银行机构资料已更新'
         ));
     }
 

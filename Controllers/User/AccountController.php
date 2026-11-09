@@ -38,11 +38,37 @@ class AccountController extends Controller
             'customer_type', 'real_name', 'cert_type', 'cert_no',
             'phone', 'email', 'risk_level', 'remark', 'currency',
         ]);
+        // 开户可选指定银行；归属校验与回退由服务层负责
+        $bankId = (int) $request->input('bank_id', 0);
+        $data['bank_id'] = $bankId;
 
-        return $this->attempt(fn () => $this->ok(
-            $this->bank->customers()->getOrCreate($this->userId(), $data),
-            '开户成功'
-        ));
+        return $this->attempt(function () use ($data) {
+            $customer = $this->bank->customers()->getOrCreate($this->userId(), $data);
+
+            $account = \App\Apps\CmsproVbank\Models\Account::where('customer_id', $customer->id)
+                ->where('account_type', 1)->first();
+
+            if (! $account) {
+                $account = $this->bank->accounts()->openAccount(
+                    $customer->id,
+                    1,
+                    (string) ($data['currency'] ?? 'CNY'),
+                    (int) ($data['bank_id'] ?? 0)
+                );
+            }
+
+            // 客户此前已开户（如先开客户后补账户）时，若本次显式指定了银行，
+            // 把该账户归属迁移过去，避免「指定了银行却仍挂在官方银行」。
+            $targetBankId = (int) ($data['bank_id'] ?? 0);
+            if ($targetBankId > 0 && (int) $account->bank_id !== $targetBankId) {
+                $account = $this->bank->accounts()->assignBank($this->userId(), (int) $account->id, $targetBankId);
+            }
+
+            return $this->ok([
+                'customer' => $customer,
+                'account' => $account,
+            ], '开户成功');
+        });
     }
 
     public function deposit(Request $request): mixed

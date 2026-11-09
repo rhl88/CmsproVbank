@@ -1,6 +1,6 @@
 # 虚拟银行 应用文档
 
-> 应用ID：`cmspro.vbank` | 文档版本：1.1.3 | 应用版本：1.1.3 | 依赖：PHP ≥ 8.3、CmsPro ≥ 5.0.0；可选：Points、Finance
+> 应用ID：`cmspro.vbank` | 文档版本：1.1.4 | 应用版本：1.1.4 | 依赖：PHP ≥ 8.3、CmsPro ≥ 5.0.0；可选：Points、Finance
 
 - 官方地址：https://www.cmspro.cn/apps/cmspro.vbank
 - 本应用基于 CMSPRO 运行，请先安装 [CMSPRO](https://www.cmspro.cn/help/2)
@@ -172,3 +172,4 @@ CmsproVbank/
 | 1.1.1 | 2026-11-10 | 修复后台「系统设置」表单项显示英文配置键的问题：新增 `SettingsService::meta()` 提供 manifest 中文名称与提示，设置页改为中文 label + 中文说明、加 HTML 转义与窄屏布局；新增 `SettingsLabelTest` 3 例回归 |
 | 1.1.2 | 2026-11-10 | 重构后台「财务报表」页：三个报表由纵向堆叠改为双列网格，资产负债表/损益/监管指标改为统计卡 + 明细表 + 进度条 + 占比条的可视化呈现；金额按亿元/万元/元自适应并保留精确元值，监管指标加参考线与阈值着色；修复窄屏横向溢出 |
 | 1.1.3 | 2026-11-10 | 后台「资金底座」由单选框改为表单内下拉框：`SettingsService::meta()` 为 select 类型回传 options，设置页按 `meta.type` 分派控件；依赖未安装的模式在下拉项标注不可用；修复 disabled 选项被 `serializeArray()` 跳过导致资金底座提交丢失的缺陷 |
+| 1.1.4 | 2026-11-10 | 「积分类型」「资金类型」改为下拉框：选项动态取自 Points / Finance 应用真实数据，未安装时降级为空且不阻断设置页；`meta()` 对这两个跨应用字段强制按 select 渲染，不依赖数据库类型同步 |

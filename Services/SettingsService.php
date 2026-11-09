@@ -4,6 +4,8 @@ namespace App\Apps\CmsproVbank\Services;
 
 use App\Apps\CmsproVbank\Models\AuditLog;
 use App\Models\ConfigItem;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * 虚拟银行 · 参数服务
@@ -121,6 +123,12 @@ class SettingsService
      * type 为 select 的字段额外回传 options，供前端渲染下拉框；其余类型不携带
      * options，避免前端把文本/数字字段误渲染成下拉框。
      *
+     * 选项来源分两类：
+     * 1. 静态枚举（如 ledger_mode）：取自 config_items.options，由 manifest 声明；
+     * 2. 跨应用动态数据（如 points_type_id / currency_type_id）：实时查询目标应用的
+     *    业务表，保证选项与实际可选项一致；目标应用未安装或表缺失时降级为空数组，
+     *    此时前端仍渲染下拉框但无选项，不阻断设置页其它字段。
+     *
      * @return array<string, array{name: string, type: string, tips: string, options?: array}>
      */
     public function meta(): array
@@ -133,11 +141,21 @@ class SettingsService
             $items = collect();
         }
 
+        // 跨应用选项一次解析，避免逐字段重复查库
+        $dynamicOptions = $this->resolveDynamicOptions();
+
         $result = [];
         foreach (self::ALLOWED_KEYS as $key) {
             $item = $items->get(self::CODE_PREFIX . $key);
             $name = $item ? trim((string) $item->name) : '';
             $type = $item ? (string) $item->type : 'text';
+
+            // 跨应用下拉字段由代码定义控件语义，不依赖 config_items.type 是否已同步：
+            // 升级后若数据库记录仍是旧类型（如从 number 改成 select 但未跑配置同步），
+            // 强制按 select 渲染，避免「改了声明却仍是文本框」的静默失效。
+            if (array_key_exists($key, $dynamicOptions)) {
+                $type = 'select';
+            }
 
             $result[$key] = [
                 'name' => $name !== '' ? $name : $key,
@@ -147,11 +165,91 @@ class SettingsService
 
             // 仅下拉类型携带选项；options 可能是 JSON 字符串或已转换的数组
             if ($type === 'select') {
-                $result[$key]['options'] = $this->normalizeOptions($item ? $item->options : null);
+                $result[$key]['options'] = array_key_exists($key, $dynamicOptions)
+                    ? $dynamicOptions[$key]
+                    : $this->normalizeOptions($item ? $item->options : null);
             }
         }
 
         return $result;
+    }
+
+    /**
+     * 解析依赖其他应用数据的下拉选项。
+     *
+     * 每个选项集独立 try/catch：任一目标应用未安装、表不存在或查询失败，都只让该字段
+     * 降级为空选项，不影响其它下拉与整个设置页。
+     *
+     * @return array<string, array<int, array{label: string, value: string}>>
+     */
+    private function resolveDynamicOptions(): array
+    {
+        return [
+            'points_type_id' => $this->safeOptions(function () {
+                if (! Schema::hasTable('app_points_types')) {
+                    return [];
+                }
+
+                return DB::table('app_points_types')
+                    ->where('status', 1)
+                    ->orderBy('sort')
+                    ->orderBy('id')
+                    ->get(['id', 'name', 'code', 'unit'])
+                    ->map(fn ($row) => [
+                        // 用 code 而非 unit 做区分，避免「默认积分（分）」这类单位与名称重复的歧义
+                        'label' => $this->decorateTypeName((string) $row->name, (string) ($row->code ?? '')),
+                        'value' => (string) $row->id,
+                    ])
+                    ->all();
+            }),
+
+            'currency_type_id' => $this->safeOptions(function () {
+                if (! Schema::hasTable('app_finance_currency_types')) {
+                    return [];
+                }
+
+                return DB::table('app_finance_currency_types')
+                    ->where('status', 1)
+                    ->orderBy('sort')
+                    ->orderBy('id')
+                    ->get(['id', 'name', 'code'])
+                    ->map(fn ($row) => [
+                        'label' => $this->decorateTypeName((string) $row->name, (string) ($row->code ?? '')),
+                        'value' => (string) $row->id,
+                    ])
+                    ->all();
+            }),
+        ];
+    }
+
+    /**
+     * 名称后附编码，便于管理员区分同名条目（如「默认积分（default）」）。
+     */
+    private function decorateTypeName(string $name, string $suffix): string
+    {
+        $name = trim($name);
+        $suffix = trim($suffix);
+
+        if ($name === '') {
+            return $suffix;
+        }
+
+        return $suffix === '' ? $name : $name . '（' . $suffix . '）';
+    }
+
+    /**
+     * 选项解析的安全包装：任何异常都降级为空数组，绝不让设置页整体失败。
+     *
+     * @param  callable(): array  $resolver
+     * @return array<int, array{label: string, value: string}>
+     */
+    private function safeOptions(callable $resolver): array
+    {
+        try {
+            return $resolver();
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     /**

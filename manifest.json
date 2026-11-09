@@ -2,7 +2,7 @@
     "id": "cmspro.vbank",
     "name": "虚拟银行",
     "description": "完整仿真银行系统：账户存款、复式总账、计息、支付结算、银行卡、信贷、理财外汇、票据清算、风控合规、日终批处理与财务报表；支持后台切换资金底座、官方直开银行与用户申请开设银行后台审批。",
-    "version": "1.1.3",
+    "version": "1.1.4",
     "author": "CmsPro",
     "author_url": "https://www.cmspro.cn",
     "icon": "fa fa-university",
@@ -244,16 +244,18 @@
                 {
                     "name": "points_type_id",
                     "title": "积分类型 ID",
-                    "type": "number",
+                    "type": "select",
                     "value": "1",
-                    "tips": "资金底座为积分钱包时，对应 Points 积分类型的主键 ID"
+                    "tips": "资金底座为积分钱包时，选择 Points 应用中的积分类型（选项来自 Points 应用的实际配置）",
+                    "options": []
                 },
                 {
                     "name": "currency_type_id",
                     "title": "资金类型 ID",
-                    "type": "number",
+                    "type": "select",
                     "value": "1",
-                    "tips": "资金底座为多币种账户时，对应 Finance 资金类型的主键 ID"
+                    "tips": "资金底座为多币种账户时，选择 Finance 应用中的资金类型（选项来自 Finance 应用的实际配置）",
+                    "options": []
                 },
                 {
                     "name": "base_currency",

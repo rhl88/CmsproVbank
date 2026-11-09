@@ -41,9 +41,25 @@ class AccountService
             'overdraft_limit' => 0,
             'daily_turnover' => 0,
             'branch_code' => '0001',
+            // 开户时写入当前银行：默认归属官方银行，取真实主键而非硬编码 1
+            'bank_id' => $this->currentBankId(),
             'open_date' => gmdate('Y-m-d'),
             'status' => 1,
         ]);
+    }
+
+    /**
+     * 当前开户银行 id：官方银行优先，找不到时退回最小 id，再退回 0。
+     * 不硬编码 1，避免官方银行主键不是 1 的环境下账户挂错机构。
+     */
+    private function currentBankId(): int
+    {
+        $id = (int) \App\Apps\CmsproVbank\Models\Bank::where('bank_code', 'OFFICIAL')->value('id');
+        if ($id > 0) {
+            return $id;
+        }
+
+        return (int) \App\Apps\CmsproVbank\Models\Bank::min('id');
     }
 
     public function list(array $params = []): array
@@ -62,7 +78,65 @@ class AccountService
             $query->where('account_type', (int) $params['account_type']);
         }
 
-        return ['items' => $query->orderBy('id', 'desc')->paginate((int) ($params['per_page'] ?? 20))->toArray()];
+        $paginator = $query->orderBy('id', 'desc')->paginate((int) ($params['per_page'] ?? 20));
+
+        return ['items' => $this->attachBankAndType($paginator->toArray())];
+    }
+
+    /**
+     * 账户类型中文映射，服务层与详情共用同一份口径。
+     *
+     * @return array<int, string>
+     */
+    public function accountTypeMap(): array
+    {
+        return [
+            1 => '个人活期', 2 => '定期', 3 => '对公结算',
+            4 => '保证金', 5 => '内部户', 6 => '现金户', 7 => '保障基金',
+        ];
+    }
+
+    /**
+     * 为账户列表补填所属银行名称与账户类型中文。
+     *
+     * 银行名称按当前页的 bank_id 批量查一次（whereIn），避免逐行查 banks 造成 N+1；
+     * 银行记录缺失（如机构被删除）时显示「未分配机构」，不让整行渲染失败。
+     *
+     * @param  array  $payload  paginate()->toArray() 的结果
+     */
+    private function attachBankAndType(array $payload): array
+    {
+        $rows = $payload['data'] ?? [];
+        if ($rows === []) {
+            return $payload;
+        }
+
+        $bankIds = [];
+        foreach ($rows as $row) {
+            $bid = (int) ($row['bank_id'] ?? 0);
+            if ($bid > 0) {
+                $bankIds[$bid] = true;
+            }
+        }
+
+        $bankNames = $bankIds === []
+            ? collect()
+            : \App\Apps\CmsproVbank\Models\Bank::whereIn('id', array_keys($bankIds))
+                ->pluck('name', 'id');
+
+        $typeMap = $this->accountTypeMap();
+
+        foreach ($rows as $index => $row) {
+            $bid = (int) ($row['bank_id'] ?? 0);
+            $rows[$index]['bank_name'] = $bid > 0
+                ? (string) ($bankNames[$bid] ?? '未分配机构')
+                : '未分配机构';
+            $rows[$index]['account_type_text'] = $typeMap[(int) ($row['account_type'] ?? 0)] ?? '其他';
+        }
+
+        $payload['data'] = $rows;
+
+        return $payload;
     }
 
     public function show(int $id): Account
@@ -82,10 +156,7 @@ class AccountService
     {
         [, $account] = $this->ownedAccount($userId, $accountId);
 
-        $typeMap = [
-            1 => '个人活期', 2 => '定期', 3 => '对公结算',
-            4 => '保证金', 5 => '内部户', 6 => '现金户', 7 => '保障基金',
-        ];
+        $typeMap = $this->accountTypeMap();
         $statusMap = [
             0 => '冻结', 1 => '正常', 2 => '销户', 3 => '挂失',
         ];

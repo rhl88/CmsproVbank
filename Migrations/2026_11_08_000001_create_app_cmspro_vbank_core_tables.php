@@ -76,6 +76,7 @@ return new class extends Migration
             $table->bigInteger('overdraft_limit')->default(0)->comment('透支额度，单位：分');
             $table->bigInteger('daily_turnover')->default(0)->comment('当日累计交易额，单位：分');
             $table->string('branch_code', 32)->default('')->comment('所属网点/机构编码');
+            $table->unsignedBigInteger('bank_id')->default(1)->comment('所属银行机构ID，默认 1=官方银行');
             $table->date('open_date')->nullable()->comment('开户日期');
             $table->unsignedTinyInteger('status')->default(1)->comment('状态：0-冻结 1-正常 2-销户 3-挂失');
             $table->timestamp('create_time')->nullable()->comment('创建时间');
@@ -84,6 +85,7 @@ return new class extends Migration
             $table->unique(['account_no'], 'uk_vb_accounts_no');
             $table->index(['customer_id'], 'idx_vb_accounts_customer');
             $table->index(['status'], 'idx_vb_accounts_status');
+            $table->index(['bank_id'], 'idx_vb_accounts_bank');
             });
 
         if (Schema::getConnection()->getDriverName() !== 'sqlite') {

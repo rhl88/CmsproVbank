@@ -28,6 +28,7 @@ class Account extends BaseModel
         'overdraft_limit',
         'daily_turnover',
         'branch_code',
+        'bank_id',
         'open_date',
         'status',
     ];

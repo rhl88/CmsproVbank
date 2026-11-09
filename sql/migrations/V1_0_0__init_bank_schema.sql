@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS `app_cmspro_vbank_accounts` (
   `overdraft_limit` BIGINT NOT NULL DEFAULT 0 COMMENT '透支额度，单位：分',
   `daily_turnover` BIGINT NOT NULL DEFAULT 0 COMMENT '当日累计交易额，单位：分',
   `branch_code` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '所属网点/机构编码',
+  `bank_id` BIGINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '所属银行机构ID，默认 1=官方银行',
   `open_date` DATE NULL COMMENT '开户日期',
   `status` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '状态：0-冻结 1-正常 2-销户 3-挂失',
   `create_time` DATETIME NULL COMMENT '创建时间',
@@ -60,7 +61,8 @@ CREATE TABLE IF NOT EXISTS `app_cmspro_vbank_accounts` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_vb_accounts_no` (`account_no`),
   KEY `idx_vb_accounts_customer` (`customer_id`),
-  KEY `idx_vb_accounts_status` (`status`)
+  KEY `idx_vb_accounts_status` (`status`),
+  KEY `idx_vb_accounts_bank` (`bank_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='虚拟银行-账户表';
 
 CREATE TABLE IF NOT EXISTS `app_cmspro_vbank_currencies` (

@@ -146,8 +146,52 @@ class BankInstitutionService
             $query->where('user_id', (int) $params['user_id']);
         }
 
-        return ['items' => $query->orderBy('id', 'desc')
-            ->paginate((int) ($params['per_page'] ?? 20))->toArray()];
+        $paginator = $query->orderBy('id', 'desc')
+            ->paginate((int) ($params['per_page'] ?? 20));
+
+        return ['items' => $this->attachApplicantNames($paginator->toArray())];
+    }
+
+    /**
+     * 为申请列表补填申请人用户名与昵称。
+     *
+     * 后台需要展示「用户名 + 悬停看昵称」，但申请表单只存 user_id。这里按当前页
+     * 一次性批量取用户，避免逐行查询造成 N+1；用户已被删除时回退为空串，
+     * 由前端降级显示（不改变 user_id 字段本身，保证其它调用方不受影响）。
+     *
+     * @param  array  $payload  paginate()->toArray() 的结果
+     * @return array
+     */
+    private function attachApplicantNames(array $payload): array
+    {
+        $rows = $payload['data'] ?? [];
+        if ($rows === []) {
+            return $payload;
+        }
+
+        $userIds = [];
+        foreach ($rows as $row) {
+            $uid = (int) ($row['user_id'] ?? 0);
+            if ($uid > 0) {
+                $userIds[$uid] = true;
+            }
+        }
+
+        $users = $userIds === []
+            ? collect()
+            : \App\Models\User::whereIn('id', array_keys($userIds))
+                ->get(['id', 'username', 'nickname'])
+                ->keyBy('id');
+
+        foreach ($rows as $index => $row) {
+            $user = $users->get((int) ($row['user_id'] ?? 0));
+            $rows[$index]['username'] = $user ? (string) ($user->username ?? '') : '';
+            $rows[$index]['nickname'] = $user ? (string) ($user->nickname ?? '') : '';
+        }
+
+        $payload['data'] = $rows;
+
+        return $payload;
     }
 
     public function find(int $id): Bank

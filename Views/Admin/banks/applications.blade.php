@@ -84,6 +84,12 @@
 <script>
 layui.use(['table', 'form', 'layer', 'jquery'], function () {
     var table = layui.table, form = layui.form, layer = layui.layer, $ = layui.$;
+    // 用户名/昵称来自用户表，可能含引号或尖括号，拼进 HTML 前必须转义
+    function esc(v) {
+        return String(v === null || v === undefined ? '' : v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
     function hidePermButtons() {
         if (typeof window.hasPermission !== 'function') return;
         $('[data-permission]').each(function () {
@@ -111,7 +117,13 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         cols: [[
             {field:'id', title:'ID', width:80},
             {field:'application_no', title:'申请编号', minWidth:210},
-            {field:'user_id', title:'申请人', width:100},
+            {field:'user_id', title:'申请人', minWidth:140, templet: function (d) {
+                // 显示用户名，鼠标悬停看昵称；昵称为空时退回用户名，避免悬停出现空提示
+                var username = d.username ? String(d.username) : ('用户 #' + d.user_id);
+                var nickname = d.nickname ? String(d.nickname) : '';
+                var tipText = nickname !== '' ? nickname : username;
+                return '<span title="' + esc(tipText) + '" style="cursor:default;">' + esc(username) + '</span>';
+            }},
             {field:'bank_code', title:'机构代码', minWidth:140},
             {field:'bank_name', title:'银行全称', minWidth:180},
             {field:'capital', title:'注册资本（分）', minWidth:150},

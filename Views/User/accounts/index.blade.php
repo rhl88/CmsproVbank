@@ -24,7 +24,7 @@
 <div class="pear-container">
     <div class="layui-card">
         <div class="layui-card-header"><strong>我的账户</strong></div>
-<div class="layui-card-body vbank-tip">金额单位为分（100 分 = 1 元）。存款前需完成实名认证；取出时如银行现金不足，未付部分自动进入提款队列按序补付。</div>        <div class="layui-card-body">
+<div class="layui-card-body vbank-tip">金额单位为分（100 分 = 1 元）。存款前需完成实名认证；取出时如银行现金不足，未付部分自动进入提款队列按序补付。<b>双击列表任意一行可查看该账号详情。</b></div>        <div class="layui-card-body">
             <form class="layui-form" lay-filter="vbankForm" id="searchForm">
                 <div class="layui-form-item layui-row layui-col-space15">
                     <div class="layui-col-md4">
@@ -181,6 +181,69 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     table.on('tool(dataTable)', function (obj) {
         openAction(obj.event, obj.data);
     });
+
+    // 双击行查看账户详情
+    table.on('rowDouble(dataTable)', function (obj) {
+        showAccountDetail(obj.data.id);
+    });
+
+    function showAccountDetail(accountId) {
+        var loadIdx = layer.load(2);
+        $.getJSON('/api/user/cmspro/vbank/accounts/' + accountId, function (res) {
+            layer.close(loadIdx);
+            if (res.code !== 0) {
+                layer.msg(res.message || '详情加载失败', { icon: 2 });
+                return;
+            }
+            layer.open({
+                type: 1,
+                title: '账户详情 · ' + esc(res.data.account_no),
+                area: ['640px', '560px'],
+                shade: [0.5, '#000'],
+                shadeClose: 1,
+                content: renderDetail(res.data)
+            });
+        }).fail(function () {
+            layer.close(loadIdx);
+            layer.msg('详情加载失败，请稍后重试', { icon: 2 });
+        });
+    }
+
+    function fen(v) {
+        var n = Number(v) || 0;
+        return n.toLocaleString('zh-CN') + ' <span style="color:#999;font-size:12px;">分</span>';
+    }
+
+    function renderDetail(d) {
+        var rows = [
+            ['账号', esc(d.account_no)],
+            ['账户类型', esc(d.account_type_text || d.account_type)],
+            ['币种', esc(d.currency || 'CNY')],
+            ['账户状态', esc(d.status_text || d.status)],
+            ['开户日期', esc(d.open_date || '-')],
+            ['所属网点', esc(d.branch_code || '未分配')],
+            ['账户余额', fen(d.balance)],
+            ['可用余额', fen(d.available)],
+            ['冻结金额', fen(d.frozen)],
+            ['透支额度', fen(d.overdraft_limit)],
+            ['当日累计交易额', fen(d.daily_turnover)],
+            ['最后更新', esc(d.update_time || d.create_time || '-')]
+        ];
+        var html = '<div style="padding:18px 20px;">'
+            + '<table style="width:100%;border-collapse:collapse;font-size:13px;">'
+            + rows.map(function (r, i) {
+                var bg = i % 2 === 0 ? '#fafbfc' : '#fff';
+                return '<tr style="background:' + bg + ';">'
+                    + '<td style="padding:10px 12px;width:140px;color:#8a8f99;border-bottom:1px solid #f0f0f0;white-space:nowrap;">' + r[0] + '</td>'
+                    + '<td style="padding:10px 12px;color:#333;border-bottom:1px solid #f0f0f0;word-break:break-all;">' + r[1] + '</td>'
+                    + '</tr>';
+            }).join('')
+            + '</table>'
+            + '<div style="margin-top:14px;padding:10px 12px;background:#f6f9ff;border:1px solid #dbe7ff;border-radius:4px;font-size:12px;color:#3c5a8a;line-height:1.7;">'
+            + '金额单位为「分」，100 分 = 1 元。可用余额 = 账户余额 − 冻结金额；当日累计交易额在日终批处理后重置。'
+            + '</div></div>';
+        return html;
+    }
 
     // 开户入口（顶部保留）
     $('#btnOpenAccount').on('click', function () { openAction('open', null); });

@@ -22,6 +22,15 @@ class AccountController extends Controller
         $params = $this->params($request); $params['customer_id'] = $this->customerId(); return $this->attempt(fn () => $this->layui($this->bank->accounts()->list($params)));
     }
 
+    /**
+     * 账户详情：双击列表行时调用
+     * 归属校验在服务层 ownedAccount() 内完成，非本人账户返回业务错误。
+     */
+    public function show(int $id): mixed
+    {
+        return $this->attempt(fn () => $this->ok($this->bank->accounts()->detail($this->userId(), $id)));
+    }
+
     public function store(Request $request): mixed
     {
         // 一键开户只接收身份资料字段；KYC 状态、黑名单与账户状态由服务层决定，禁止客户端覆盖

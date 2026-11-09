@@ -70,6 +70,38 @@ class AccountService
         return Account::findOrFail($id);
     }
 
+    /**
+     * 用户端账户详情
+     *
+     * 归属校验由 ownedAccount() 完成：非本人账户直接抛 BankException，
+     * 不会把他人数据返回给前端，因此不依赖前端做过滤。
+     *
+     * 额外返回枚举的中文描述，避免前端各自维护一份类型/状态映射表。
+     */
+    public function detail(int $userId, int $accountId): array
+    {
+        [, $account] = $this->ownedAccount($userId, $accountId);
+
+        $typeMap = [
+            1 => '个人活期', 2 => '定期', 3 => '对公结算',
+            4 => '保证金', 5 => '内部户', 6 => '现金户', 7 => '保障基金',
+        ];
+        $statusMap = [
+            0 => '冻结', 1 => '正常', 2 => '销户', 3 => '挂失',
+        ];
+
+        $data = $account->toArray();
+        $data['account_type_text'] = $typeMap[(int) $account->account_type] ?? '其他';
+        $data['status_text'] = $statusMap[(int) $account->status] ?? '未知';
+        $data['currency'] = (string) ($account->currency ?: 'CNY');
+        $data['frozen'] = (int) $account->frozen;
+        $data['overdraft_limit'] = (int) $account->overdraft_limit;
+        $data['daily_turnover'] = (int) $account->daily_turnover;
+        $data['branch_code'] = (string) ($account->branch_code ?? '');
+
+        return $data;
+    }
+
     public function updateStatus(int $id, int $status): Account
     {
         $account = Account::findOrFail($id);

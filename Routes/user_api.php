@@ -20,6 +20,7 @@ Route::get('/overview', [OverviewController::class, 'overview'])->name('overview
 
 // 账户、存取与定期
 Route::get('/accounts', [AccountController::class, 'list'])->name('accounts.list');
+Route::get('/accounts/{id}', [AccountController::class, 'show'])->whereNumber('id')->name('accounts.show');
 Route::post('/accounts', [AccountController::class, 'store'])->name('accounts.store');
 Route::post('/deposit', [AccountController::class, 'deposit'])->name('deposit');
 Route::post('/withdraw', [AccountController::class, 'withdraw'])->name('withdraw');

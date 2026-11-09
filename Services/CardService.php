@@ -293,6 +293,11 @@ class CardService
         if (($params['customer_id'] ?? '') !== '') {
             $query->where('customer_id', (int) $params['customer_id']);
         }
+        // 按卡筛选：卡片页「账单」弹窗需要只看当前卡的账单。
+        // 必须与 customer_id 同时生效，避免通过 card_id 读到他人卡的账单。
+        if (($params['card_id'] ?? '') !== '') {
+            $query->where('card_id', (int) $params['card_id']);
+        }
         if (($params['status'] ?? '') !== '') {
             $query->where('status', (int) $params['status']);
         }

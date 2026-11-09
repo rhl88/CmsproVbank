@@ -1,7 +1,7 @@
 # CmsPro 虚拟银行应用扩展指南
 
-> 版本：1.1.10 | 更新日期：2026-11-10
-> 适用应用：`CmsproVbank` v1.1.10+（应用 ID `cmspro.vbank`）
+> 版本：1.1.11 | 更新日期：2026-11-10
+> 适用应用：`CmsproVbank` v1.1.11+（应用 ID `cmspro.vbank`）
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 ---
@@ -497,3 +497,4 @@ v1.1.0 的机构层是这一规范的范例：新增 `Migrations/2026_11_10_0000
 | 1.1.7 | 2026-11-10 | 开发团队 | 用户端详情接口约定：`AccountService::detail($userId, $accountId)` 复用 `ownedAccount()` 做归属校验，非本人账户抛 `BankException`，不靠前端过滤；枚举字段一并返回 `*_text` 中文描述 |
 | 1.1.8 | 2026-11-10 | 开发团队 | 账户银行归属约定：`accounts.bank_id` 指向 `banks.id`，开户时由 `AccountService::currentBankId()` 取官方银行真实主键（不硬编码 1）；列表用 `whereIn` 批量取银行名，缺失显示「未分配机构」 |
 | 1.1.9 | 2026-11-10 | 开发团队 | 行内操作字段约定：动作配置的 `fields` 为必填、`optional` 为选填，二者都会展示与提交；`to_bank_code` 属选填，留空即行内转账，标为必填会导致行内转账无法提交 |
+| 1.1.11 | 2026-11-10 | 开发团队 | 账单查询支持 `card_id` 参数：必须与 `customer_id` 同时生效，避免通过 card_id 越权读取他人卡账单；卡片页账单弹窗依赖该参数定位当前卡 |

@@ -120,6 +120,14 @@ class UserCardTypeTest extends VbankTestCase
         // 状态映射必须是卡片语义，不能沿用账户的「处理中/已结清」
         $this->assertStringContainsString('未激活', $view, '状态映射须包含「未激活」');
         $this->assertStringContainsString('挂失', $view, '状态映射须包含「挂失」');
-        $this->assertStringNotContainsString('已结清', $view, '卡片状态不应出现账户语义的「已结清」');
+
+        // 只针对卡片状态映射做反向断言：账单状态用「已结清」是正确的，不能全局禁用
+        $start = strpos($view, "{field:'status'");
+        $this->assertNotFalse($start, '应能定位卡片状态列');
+        $end = strpos($view, '}},', $start);
+        $statusCol = substr($view, $start, $end - $start + 3);
+
+        $this->assertStringNotContainsString('已结清', $statusCol, '卡片状态不得沿用账单/账户语义的「已结清」');
+        $this->assertStringNotContainsString('处理中', $statusCol, '卡片状态不得沿用账户语义的「处理中」');
     }
 }

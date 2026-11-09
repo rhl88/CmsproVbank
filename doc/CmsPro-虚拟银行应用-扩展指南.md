@@ -1,7 +1,7 @@
 # CmsPro 虚拟银行应用扩展指南
 
-> 版本：1.1.9 | 更新日期：2026-11-10
-> 适用应用：`CmsproVbank` v1.1.9+（应用 ID `cmspro.vbank`）
+> 版本：1.1.10 | 更新日期：2026-11-10
+> 适用应用：`CmsproVbank` v1.1.10+（应用 ID `cmspro.vbank`）
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 ---

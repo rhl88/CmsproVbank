@@ -93,6 +93,11 @@
 <script>
 layui.use(['table', 'form', 'layer', 'jquery'], function () {
     var table = layui.table, form = layui.form, layer = layui.layer, $ = layui.$;
+    function esc(v) {
+        return String(v === null || v === undefined ? '' : v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
     function hidePermButtons() {
         if (typeof window.hasPermission !== 'function') return;
         $('[data-permission]').each(function () {
@@ -112,7 +117,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         page: {"layout": ["count", "prev", "page", "next", "limit"], "groups": 5, "limit": 15, "limits": [15, 30, 50, 100]},
         request: { pageName: 'page', limitName: 'per_page' },
         skin: false,
-        cols: [[{field:'id',title:'ID',width:80},{field:'card_no',title:'卡号',width:210},{field:'card_type',title:'类型',width:90},{field:'credit_limit',title:'额度（分）',width:130},{field:'used_limit',title:'已用（分）',width:130},{field:'status',title:'状态',minWidth:90,templet:function(d){var m={1:['green','正常'],2:['blue','处理中'],3:['orange','异常'],4:['gray','已结清']};var v=m[Number(d.status)]||['gray','停用'];return '<span class="layui-badge layui-bg-'+v[0]+'">'+v[1]+'</span>';}}]],
+        cols: [[{field:'id',title:'ID',width:80},{field:'card_no',title:'卡号',width:210},{field:'card_type',title:'类型',width:100,templet:function(d){return esc(d.card_type_text||'其他');}},{field:'credit_limit',title:'额度（分）',width:130},{field:'used_limit',title:'已用（分）',width:130},{field:'status',title:'状态',minWidth:100,templet:function(d){var m={1:['orange','未激活'],2:['green','正常'],3:['red','挂失'],4:['gray','冻结'],5:['gray','注销']};var v=m[Number(d.status)]||['gray','未知'];return '<span class="layui-badge layui-bg-'+v[0]+'">'+v[1]+'</span>';}}]],
         parseData: function (res) {
             return { code: res.code === 0 ? 0 : 1, msg: res.msg || res.message || '', count: res.count || 0, data: res.data || [] };
         }

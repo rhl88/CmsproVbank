@@ -2,7 +2,7 @@
     "id": "cmspro.vbank",
     "name": "虚拟银行",
     "description": "完整仿真银行系统：账户存款、复式总账、计息、支付结算、银行卡、信贷、理财外汇、票据清算、风控合规、日终批处理与财务报表；支持后台切换资金底座、官方直开银行与用户申请开设银行后台审批。",
-    "version": "1.1.9",
+    "version": "1.1.10",
     "author": "CmsPro",
     "author_url": "https://www.cmspro.cn",
     "icon": "fa fa-university",

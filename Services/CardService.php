@@ -234,7 +234,57 @@ class CardService
             $query->where('card_type', (int) $params['card_type']);
         }
 
-        return ['items' => $query->orderBy('id', 'desc')->paginate((int) ($params['per_page'] ?? 20))->toArray()];
+        $paginator = $query->orderBy('id', 'desc')->paginate((int) ($params['per_page'] ?? 20));
+
+        return ['items' => $this->attachCardText($paginator->toArray())];
+    }
+
+    /**
+     * 卡片类型中文映射（与 cards.card_type 注释一致）。
+     *
+     * @return array<int, string>
+     */
+    public function cardTypeMap(): array
+    {
+        return [1 => '借记卡', 2 => '信用卡'];
+    }
+
+    /**
+     * 卡片状态中文映射（与 cards.status 注释一致）。
+     *
+     * 注意：卡片状态语义与账户状态不同，不能复用账户的「处理中/已结清」映射，
+     * 否则「未激活」会被误显示为「正常」。
+     *
+     * @return array<int, string>
+     */
+    public function cardStatusMap(): array
+    {
+        return [
+            1 => '未激活', 2 => '正常', 3 => '挂失', 4 => '冻结', 5 => '注销',
+        ];
+    }
+
+    /**
+     * 为卡片列表补填类型与状态的中文描述，避免前端回显数字。
+     */
+    private function attachCardText(array $payload): array
+    {
+        $rows = $payload['data'] ?? [];
+        if ($rows === []) {
+            return $payload;
+        }
+
+        $typeMap = $this->cardTypeMap();
+        $statusMap = $this->cardStatusMap();
+
+        foreach ($rows as $index => $row) {
+            $rows[$index]['card_type_text'] = $typeMap[(int) ($row['card_type'] ?? 0)] ?? '其他';
+            $rows[$index]['status_text'] = $statusMap[(int) ($row['status'] ?? 0)] ?? '未知';
+        }
+
+        $payload['data'] = $rows;
+
+        return $payload;
     }
 
     public function bills(array $params = []): array

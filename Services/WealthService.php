@@ -217,6 +217,11 @@ class WealthService
         if (($params['customer_id'] ?? '') !== '') {
             $query->where('customer_id', (int) $params['customer_id']);
         }
+        // 按产品筛选：理财页「持仓」弹窗需要只看当前产品的持仓。
+        // 必须与 customer_id 同时生效，避免通过 product_id 读到他人持仓。
+        if (($params['product_id'] ?? '') !== '') {
+            $query->where('product_id', (int) $params['product_id']);
+        }
 
         return ['items' => $query->orderBy('id', 'desc')->paginate((int) ($params['per_page'] ?? 20))->toArray()];
     }

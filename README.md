@@ -1,6 +1,6 @@
 # 虚拟银行 应用文档
 
-> 应用ID：`cmspro.vbank` | 文档版本：1.0.0 | 应用版本：1.0.0 | 依赖：PHP ≥ 8.3、CmsPro ≥ 5.0.0；可选：Points、Finance
+> 应用ID：`cmspro.vbank` | 文档版本：1.0.1 | 应用版本：1.0.1 | 依赖：PHP ≥ 8.3、CmsPro ≥ 5.0.0；可选：Points、Finance
 
 - 官方地址：https://www.cmspro.cn/apps/cmspro.vbank
 - 本应用基于 CMSPRO 运行，请先安装 [CMSPRO](https://www.cmspro.cn/help/2)
@@ -50,7 +50,7 @@
 | Blade 页面 | 21（后台 12 + 用户中心 6 + 前台 3） |
 | 路由组 | 6（三终端页面 + 三终端 API） |
 | 权限码 / 配置项 | 11 / 21 |
-| 应用级测试 | 13 个文件、100 个用例、505 个断言，全部通过 |
+| 应用级测试 | 14 个文件、117 个用例、977 个断言，全部通过（含验收整改回归 17 例） |
 | 框架层改动 | 0 |
 
 ## 2. 快速开始
@@ -77,7 +77,7 @@ php artisan test app/Apps/CmsproVbank/Tests
 
 | 终端 | 页面前缀 | 数据接口前缀 | 认证 |
 |------|---------|-------------|------|
-| 后台管理端 | `/admin/cmspro/vbank` | `/api/admin/cmspro/vbank` | `auth:admin` + `permission:admin` |
+| 后台管理端 | `/admin/cmspro/vbank` | `/api/admin/cmspro/vbank` | 页面 `auth:admin` + `permission:admin`；API 另挂 `EnsureVbankPermission` 与 `ForceJsonResponse` |
 | 用户中心端 | `/user/cmspro/vbank` | `/api/user/cmspro/vbank` | `auth:web`，按当前用户隔离 |
 | 前台展示端 | `/cmspro/vbank` | `/api/cmspro/vbank` | 游客可访问，公开接口限流 60/分钟 |
 
@@ -105,12 +105,15 @@ CmsproVbank/
 │   ├── Drivers/                   # Internal / Points / Finance 三种实现
 │   └── ...                        # 客户、账户、计息、结算、卡片、信贷、财富、外汇、票据、风控、报表、批处理
 ├── Models/                        # 32 个 Eloquent 模型
-├── Migrations/                    # 8 组幂等建表迁移
+├── Migrations/                    # 9 组幂等迁移（8 组建表 + 1 组增量补列）
+├── Http/Middleware/               # ForceJsonResponse / EnsureVbankPermission
 ├── Views/                         # Admin / User / Home 共 21 个 Blade 页面
 ├── Tests/                         # Unit + Feature 应用级测试
 ├── sql/
-│   ├── migrations/V1_0_0__init_bank_schema.sql   # MySQL 可执行升级脚本
-│   └── rollback/R1_0_0__drop_bank_schema.sql    # MySQL 回滚脚本（执行前必须备份）
+│   ├── migrations/V1_0_0__init_bank_schema.sql   # MySQL 可执行建表脚本
+│   ├── migrations/V1_0_1__add_status_columns.sql # v1.0.1 增量升级脚本
+│   ├── rollback/R1_0_0__drop_bank_schema.sql    # 全量回滚脚本（执行前必须备份）
+│   └── rollback/R1_0_1__drop_status_columns.sql # v1.0.1 增量回滚脚本
 ├── Assets/                        # 静态资源预留
 ├── Console/                       # 命令预留
 └── doc/                           # 三类应用文档
@@ -131,10 +134,15 @@ CmsproVbank/
 - 迁移 `up()` 幂等、字段与表带中文 COMMENT，`ALTER TABLE ... COMMENT` 仅非 SQLite 执行，保证 `:memory:` SQLite 测试可跑。
 - 数据库变更随代码交付 MySQL 升级与回滚脚本；回滚前必须备份。
 - 测试使用项目根目录 `phpunit.xml`，不得用 `phpunit --no-configuration` 绕过配置。
-- 127 个 PHP 文件 `php -l` 全部通过。
+- 131 个 PHP 文件 `php -l` 全部通过。
+- 后台 API 由 `EnsureVbankPermission` 按 11 个业务域权限码兜底校验，三组 API 统一挂 `ForceJsonResponse`（`validate()` 失败恒返回 422 JSON）。
+- 设置接口只接收 `SettingsService::ALLOWED_KEYS` 白名单；用户端开户只接收身份资料字段，KYC/状态由服务层决定。
+- 日终批处理、计息、逾期检查与净值重估全部使用 `chunkById` 分批，关键聚合走单次 SQL，避免 N+1。
+- 三张流水表补齐 `status` 基础字段，配套增量迁移、MySQL 升级/回滚脚本与卸载可逆回归。
 
 ## 7. 版本历史
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
 | 1.0.0 | 2026-11-08 | 初始版本：三终端全覆盖、32 张表、22 个服务、完整银行业务闭环、SQL 脚本与应用级测试 |
+| 1.0.1 | 2026-11-09 | 验收整改：后台 API 强制 JSON 与业务域权限中间件、设置白名单、三终端视图规范与交互整改、批处理改 chunkById、三张表补 status 基础字段（含增量迁移与 SQL 升级/回滚脚本）、补充 17 个回归用例 |

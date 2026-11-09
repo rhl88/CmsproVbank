@@ -51,11 +51,13 @@ return new class extends Migration
             $table->unsignedBigInteger('target_id')->default(0)->comment('目标记录ID');
             $table->string('detail', 255)->default('')->comment('操作详情');
             $table->string('ip', 64)->default('')->comment('来源 IP');
+            $table->unsignedTinyInteger('status')->default(1)->comment('状态：1-正常 2-已归档');
             $table->timestamp('create_time')->nullable()->comment('创建时间');
             $table->timestamp('update_time')->nullable()->comment('更新时间');
 
             $table->index(['module'], 'idx_vb_audit_module');
             $table->index(['operator_id'], 'idx_vb_audit_operator');
+            $table->index(['status'], 'idx_vb_audit_status');
             });
 
         if (Schema::getConnection()->getDriverName() !== 'sqlite') {

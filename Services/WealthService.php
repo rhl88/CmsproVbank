@@ -64,10 +64,14 @@ class WealthService
         $product->net_value = $netValue;
         $product->save();
 
-        foreach (WealthHolding::where('product_id', $productId)->where('status', 1)->get() as $holding) {
-            $holding->market_value = (int) round((float) $holding->shares * $netValue * 100);
-            $holding->save();
-        }
+        // 净值重估按主键分批更新持仓，避免一次性加载全部持有人（P3）
+        WealthHolding::where('product_id', $productId)->where('status', 1)
+            ->chunkById(200, function ($holdings) use ($netValue) {
+                foreach ($holdings as $holding) {
+                    $holding->market_value = (int) round((float) $holding->shares * $netValue * 100);
+                    $holding->save();
+                }
+            });
 
         return $product;
     }

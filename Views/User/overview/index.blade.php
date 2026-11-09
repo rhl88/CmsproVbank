@@ -10,14 +10,17 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
     <style>
+        :root { --vbank-primary: var(--global-primary-color); --vbank-radius: var(--global-border-radius); --vbank-border: #e6e6e6; --vbank-text: #5f5f5f; --vbank-surface: #fff; }
+        .layui-form-label { white-space: nowrap; }
         body { padding: 15px; }
         .vbank-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 15px; }
         .vbank-stat { background: #fff; border: 1px solid #e6e6e6; border-radius: var(--global-border-radius); padding: 15px; }
         .vbank-stat strong { display: block; font-size: 20px; margin-top: 8px; color: var(--global-primary-color); }
         .vbank-card { background: #fff; border: 1px solid #e6e6e6; border-radius: var(--global-border-radius); padding: 15px; margin-bottom: 15px; }
         .vbank-card h3 { font-size: 14px; font-weight: 500; margin-bottom: 10px; }
-        .vbank-card p, .vbank-card li { font-size: 13px; line-height: 1.9; color: #555; }
+        .vbank-card p, .vbank-card li { font-size: 13px; line-height: 1.9; color: #5f5f5f; }
     </style>
+    @include('admin.partials.permission-script')
 </head>
 <body>
 <div class="pear-container">
@@ -34,9 +37,25 @@
     <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
 
-layui.use(['jquery'], function () {
-    var $ = layui.$;
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+layui.use(['layer', 'jquery'], function () {
+    var layer = layui.layer, $ = layui.$;
+    function hidePermButtons() {
+        if (typeof window.hasPermission !== 'function') return;
+        $('[data-permission]').each(function () {
+            if (!window.hasPermission($(this).data('permission'))) $(this).hide();
+        });
+    }
+    hidePermButtons();
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: { 401: function () { layer.msg('登录已过期', { icon: 2 }, function () { top.location.href = '/user/login?redirect=' + encodeURIComponent(window.location.pathname); }); } },
+        error: function (xhr) {
+            if (xhr.status === 401) return;
+            var msg = '请求失败，请稍后重试';
+            try { var body = JSON.parse(xhr.responseText); msg = body.message || body.msg || msg; } catch (e) {}
+            layer.msg(msg, { icon: 2 });
+        }
+    });
     $.getJSON('/api/user/cmspro/vbank/overview', function (res) {
         if (res.code !== 0) { $('#statGrid').html('<div class="vbank-stat">请先开户</div>'); return; }
         var d = res.data;

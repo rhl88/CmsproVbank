@@ -129,11 +129,13 @@ CREATE TABLE IF NOT EXISTS `app_cmspro_vbank_ledger_entries` (
   `direction` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '方向：1-借 2-贷',
   `amount` BIGINT NOT NULL DEFAULT 0 COMMENT '金额，单位：分',
   `summary` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '分录摘要',
+  `status` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '状态：1-有效 2-冲正',
   `create_time` DATETIME NULL COMMENT '创建时间',
   `update_time` DATETIME NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
   KEY `idx_vb_entries_voucher` (`voucher_id`),
-  KEY `idx_vb_entries_account` (`ledger_account_id`)
+  KEY `idx_vb_entries_account` (`ledger_account_id`),
+  KEY `idx_vb_entries_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='虚拟银行-复式分录表';
 
 CREATE TABLE IF NOT EXISTS `app_cmspro_vbank_transactions` (
@@ -230,10 +232,12 @@ CREATE TABLE IF NOT EXISTS `app_cmspro_vbank_interest_rates` (
   `base_rate` DECIMAL(10,4) NOT NULL DEFAULT 0 COMMENT '基准年利率（%）',
   `source` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '来源：1-管理员设定 2-日终生成 3-公开随机',
   `operator_id` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '设定人ID，0 表示系统',
+  `status` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '状态：1-有效 2-作废',
   `create_time` DATETIME NULL COMMENT '创建时间',
   `update_time` DATETIME NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_vb_rates_date` (`rate_date`)
+  UNIQUE KEY `uk_vb_rates_date` (`rate_date`),
+  KEY `idx_vb_rates_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='虚拟银行-每日基准利率表';
 
 CREATE TABLE IF NOT EXISTS `app_cmspro_vbank_interest_accruals` (
@@ -529,11 +533,13 @@ CREATE TABLE IF NOT EXISTS `app_cmspro_vbank_audit_logs` (
   `target_id` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '目标记录ID',
   `detail` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '操作详情',
   `ip` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '来源 IP',
+  `status` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '状态：1-正常 2-已归档',
   `create_time` DATETIME NULL COMMENT '创建时间',
   `update_time` DATETIME NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
   KEY `idx_vb_audit_module` (`module`),
-  KEY `idx_vb_audit_operator` (`operator_id`)
+  KEY `idx_vb_audit_operator` (`operator_id`),
+  KEY `idx_vb_audit_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='虚拟银行-操作审计日志表';
 
 CREATE TABLE IF NOT EXISTS `app_cmspro_vbank_clearing_batches` (

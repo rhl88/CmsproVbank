@@ -25,6 +25,7 @@ class AuditLog extends BaseModel
         'target_id',
         'detail',
         'ip',
+        'status',
     ];
 
     protected $casts = [
@@ -35,6 +36,7 @@ class AuditLog extends BaseModel
         'target_id' => 'integer',
         'detail' => 'string',
         'ip' => 'string',
+        'status' => 'integer',
         'create_time' => 'datetime:Y-m-d H:i:s',
         'update_time' => 'datetime:Y-m-d H:i:s',
     ];

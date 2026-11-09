@@ -24,7 +24,16 @@ class AccountController extends Controller
 
     public function store(Request $request): mixed
     {
-        $data = $request->all(); return $this->attempt(fn () => $this->ok($this->bank->customers()->getOrCreate($this->userId(), $data), '开户成功'));
+        // 一键开户只接收身份资料字段；KYC 状态、黑名单与账户状态由服务层决定，禁止客户端覆盖
+        $data = $request->only([
+            'customer_type', 'real_name', 'cert_type', 'cert_no',
+            'phone', 'email', 'risk_level', 'remark', 'currency',
+        ]);
+
+        return $this->attempt(fn () => $this->ok(
+            $this->bank->customers()->getOrCreate($this->userId(), $data),
+            '开户成功'
+        ));
     }
 
     public function deposit(Request $request): mixed

@@ -3,6 +3,7 @@
 namespace App\Apps\CmsproVbank\Controllers\Admin;
 
 use App\Apps\CmsproVbank\Controllers\Controller;
+use App\Apps\CmsproVbank\Services\SettingsService;
 use Illuminate\Http\Request;
 
 /**
@@ -24,7 +25,19 @@ class SettingController extends Controller
 
     public function save(Request $request): mixed
     {
-        $data = $request->all(); return $this->attempt(function () use ($data) { if (isset($data['ledger_mode']) && $data['ledger_mode'] !== $this->bank->wallet()->mode()) { $this->bank->wallet()->switchMode((string) $data['ledger_mode'], $this->adminId()); unset($data['ledger_mode']); } $saved = $this->bank->settings()->save($data, $this->adminId()); return $this->ok(['saved' => $saved], '设置已保存'); });
+        // 只接收白名单内的配置键，禁止 $request->all() 带入任意字段
+        $data = $request->only(SettingsService::ALLOWED_KEYS);
+
+        return $this->attempt(function () use ($data) {
+            if (isset($data['ledger_mode']) && $data['ledger_mode'] !== $this->bank->wallet()->mode()) {
+                $this->bank->wallet()->switchMode((string) $data['ledger_mode'], $this->adminId());
+                unset($data['ledger_mode']);
+            }
+
+            $saved = $this->bank->settings()->save($data, $this->adminId());
+
+            return $this->ok(['saved' => $saved], '设置已保存');
+        });
     }
 
     public function walletModes(): mixed

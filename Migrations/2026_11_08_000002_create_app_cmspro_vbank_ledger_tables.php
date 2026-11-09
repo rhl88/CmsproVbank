@@ -66,11 +66,13 @@ return new class extends Migration
             $table->unsignedTinyInteger('direction')->default(1)->comment('方向：1-借 2-贷');
             $table->bigInteger('amount')->default(0)->comment('金额，单位：分');
             $table->string('summary', 255)->default('')->comment('分录摘要');
+            $table->unsignedTinyInteger('status')->default(1)->comment('状态：1-有效 2-冲正');
             $table->timestamp('create_time')->nullable()->comment('创建时间');
             $table->timestamp('update_time')->nullable()->comment('更新时间');
 
             $table->index(['voucher_id'], 'idx_vb_entries_voucher');
             $table->index(['ledger_account_id'], 'idx_vb_entries_account');
+            $table->index(['status'], 'idx_vb_entries_status');
             });
 
         if (Schema::getConnection()->getDriverName() !== 'sqlite') {

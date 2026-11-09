@@ -165,11 +165,11 @@ class CardService
     public function generateBills(string $date): int
     {
         $count = 0;
-        $overdueBills = CreditBill::where('status', 1)
+        // 月结遍历按主键分批，避免逾期账单积累后全量载入内存（P3）
+        CreditBill::where('status', 1)
             ->where('due_date', '<', $date)
-            ->get();
-
-        foreach ($overdueBills as $bill) {
+            ->chunkById(200, function ($bills) use ($date, &$count) {
+                foreach ($bills as $bill) {
             $days = max(1, (int) floor((strtotime($date) - strtotime((string) $bill->due_date)) / 86400));
             $interest = Money::bankersRound(
                 Money::daysInterest((int) $bill->total_amount, $this->settings->floatVal('credit_apr'), $days)
@@ -185,7 +185,8 @@ class CardService
                     ['code' => LedgerService::INTEREST_INCOME, 'direction' => 2, 'amount' => $interest],
                 ], '信用卡透支利息 ' . $bill->bill_no);
             }
-        }
+                }
+            });
 
         return $count;
     }

@@ -291,8 +291,10 @@ class LoanService
     public function overdueCheck(string $date): int
     {
         $count = 0;
-        $plans = LoanRepayment::whereIn('status', [1, 2, 4])->where('due_date', '<', $date)->get();
-        foreach ($plans as $plan) {
+        // 逾期检查按主键分批，避免还款计划表全量载入内存（P3）
+        LoanRepayment::whereIn('status', [1, 2, 4])->where('due_date', '<', $date)
+            ->chunkById(200, function ($plans) use ($date, &$count) {
+                foreach ($plans as $plan) {
             $days = max(1, (int) floor((strtotime($date) - strtotime((string) $plan->due_date)) / 86400));
             $due = (int) $plan->principal + (int) $plan->interest;
             $penalty = Money::bankersRound(
@@ -310,7 +312,8 @@ class LoanService
                 $loan->five_level = $days > 180 ? 5 : ($days > 90 ? 4 : ($days > 30 ? 3 : 2));
                 $loan->save();
             }
-        }
+                }
+            });
 
         return $count;
     }

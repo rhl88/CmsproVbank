@@ -2,6 +2,7 @@
 
 namespace App\Apps\CmsproVbank;
 
+use App\Apps\CmsproVbank\Http\Middleware\ForceJsonResponse;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider as BaseServiceProvider;
 
@@ -43,7 +44,8 @@ class ServiceProvider extends BaseServiceProvider
     /**
      * 注册三终端页面路由与数据接口路由
      *
-     * 后台接口去掉 permission:admin，业务权限在控制器内按权限码校验；
+     * 三组数据接口统一挂 ForceJsonResponse，保证 validate() 失败恒返回 422 JSON，
+     * 不会被框架转成 302 重定向；后台业务权限由 Routes/admin_api.php 按权限码分组校验；
      * 前台公开接口加 throttle 限流。
      */
     protected function registerRoutes(): void
@@ -54,7 +56,7 @@ class ServiceProvider extends BaseServiceProvider
             ->group(base_path(self::APP_PATH . '/Routes/admin.php'));
 
         Route::prefix('api/admin/cmspro/vbank')
-            ->middleware(['web', 'auth:admin'])
+            ->middleware(['web', 'auth:admin', ForceJsonResponse::class])
             ->name('cmspro.vbank.admin.api.')
             ->group(base_path(self::APP_PATH . '/Routes/admin_api.php'));
 
@@ -64,7 +66,7 @@ class ServiceProvider extends BaseServiceProvider
             ->group(base_path(self::APP_PATH . '/Routes/user.php'));
 
         Route::prefix('api/user/cmspro/vbank')
-            ->middleware(['web', 'auth:web'])
+            ->middleware(['web', 'auth:web', ForceJsonResponse::class])
             ->name('cmspro.vbank.user.api.')
             ->group(base_path(self::APP_PATH . '/Routes/user_api.php'));
 
@@ -74,7 +76,7 @@ class ServiceProvider extends BaseServiceProvider
             ->group(base_path(self::APP_PATH . '/Routes/home.php'));
 
         Route::prefix('api/cmspro/vbank')
-            ->middleware(['web', 'throttle:60,1'])
+            ->middleware(['web', 'throttle:60,1', ForceJsonResponse::class])
             ->name('cmspro.vbank.api.')
             ->group(base_path(self::APP_PATH . '/Routes/home_api.php'));
     }

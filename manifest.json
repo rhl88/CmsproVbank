@@ -2,7 +2,7 @@
     "id": "cmspro.vbank",
     "name": "虚拟银行",
     "description": "完整仿真银行系统：账户存款、复式总账、计息、支付结算、银行卡、信贷、理财外汇、票据清算、风控合规、日终批处理与财务报表，支持后台切换资金底座。",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "CmsPro",
     "author_url": "https://www.cmspro.cn",
     "icon": "fa fa-university",
@@ -205,9 +205,18 @@
                     "type": "select",
                     "value": "internal",
                     "options": [
-                        { "label": "独立账本（内置钱包）", "value": "internal" },
-                        { "label": "积分钱包（Points 应用）", "value": "points" },
-                        { "label": "多币种账户（Finance 应用）", "value": "finance" }
+                        {
+                            "label": "独立账本（内置钱包）",
+                            "value": "internal"
+                        },
+                        {
+                            "label": "积分钱包（Points 应用）",
+                            "value": "points"
+                        },
+                        {
+                            "label": "多币种账户（Finance 应用）",
+                            "value": "finance"
+                        }
                     ],
                     "tips": "决定客户钱包余额记在哪套账里；切换前请确认对应应用已安装启用"
                 },
@@ -361,17 +370,50 @@
         }
     ],
     "permissions": [
-        { "code": "cmspro.vbank.dashboard.view", "name": "银行总览查看" },
-        { "code": "cmspro.vbank.customer.manage", "name": "客户与 KYC 管理" },
-        { "code": "cmspro.vbank.account.manage", "name": "账户与存款管理" },
-        { "code": "cmspro.vbank.transaction.manage", "name": "交易结算管理" },
-        { "code": "cmspro.vbank.card.manage", "name": "银行卡管理" },
-        { "code": "cmspro.vbank.loan.manage", "name": "信贷管理" },
-        { "code": "cmspro.vbank.market.manage", "name": "财富外汇与票据管理" },
-        { "code": "cmspro.vbank.risk.manage", "name": "风控审计管理" },
-        { "code": "cmspro.vbank.report.view", "name": "财务报表查看" },
-        { "code": "cmspro.vbank.batch.run", "name": "日终批处理执行" },
-        { "code": "cmspro.vbank.setting.manage", "name": "银行参数设置" }
+        {
+            "code": "cmspro.vbank.dashboard.view",
+            "name": "银行总览查看"
+        },
+        {
+            "code": "cmspro.vbank.customer.manage",
+            "name": "客户与 KYC 管理"
+        },
+        {
+            "code": "cmspro.vbank.account.manage",
+            "name": "账户与存款管理"
+        },
+        {
+            "code": "cmspro.vbank.transaction.manage",
+            "name": "交易结算管理"
+        },
+        {
+            "code": "cmspro.vbank.card.manage",
+            "name": "银行卡管理"
+        },
+        {
+            "code": "cmspro.vbank.loan.manage",
+            "name": "信贷管理"
+        },
+        {
+            "code": "cmspro.vbank.market.manage",
+            "name": "财富外汇与票据管理"
+        },
+        {
+            "code": "cmspro.vbank.risk.manage",
+            "name": "风控审计管理"
+        },
+        {
+            "code": "cmspro.vbank.report.view",
+            "name": "财务报表查看"
+        },
+        {
+            "code": "cmspro.vbank.batch.run",
+            "name": "日终批处理执行"
+        },
+        {
+            "code": "cmspro.vbank.setting.manage",
+            "name": "银行参数设置"
+        }
     ],
     "runtime_files": []
 }

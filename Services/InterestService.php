@@ -88,29 +88,34 @@ class InterestService
             ->where('status', 1)
             ->delete();
 
-        $accounts = Account::where('account_type', 1)->where('status', 1)->get();
-        foreach ($accounts as $account) {
-            $customer = \App\Apps\CmsproVbank\Models\Customer::find($account->customer_id);
-            if (! $customer || (int) $customer->status !== 1) {
-                continue; // 封禁期间不计息
-            }
+        // 预取有效客户集合 + 分批读账户，消除 N+1 与全量加载（P3/P4）
+        $activeCustomers = \App\Apps\CmsproVbank\Models\Customer::where('status', 1)
+            ->pluck('id')->flip()->all();
 
-            $balance = (int) $account->balance;
-            if ($balance <= 0) {
-                continue;
-            }
+        Account::where('account_type', 1)->where('status', 1)
+            ->chunkById(200, function ($accounts) use ($activeCustomers, $rate, $dayBase, $date, &$count) {
+                foreach ($accounts as $account) {
+                    if (! isset($activeCustomers[$account->customer_id])) {
+                        continue; // 封禁或注销客户不计息
+                    }
 
-            InterestAccrual::create([
-                'accrual_date' => $date,
-                'account_id' => $account->id,
-                'deposit_id' => 0,
-                'balance_snapshot' => $balance,
-                'daily_rate' => $rate / $dayBase,
-                'interest_amount' => (int) round(Money::dailyInterest($balance, $rate, $dayBase) * Money::ACCRUAL_SCALE),
-                'status' => 1,
-            ]);
-            $count++;
-        }
+                    $balance = (int) $account->balance;
+                    if ($balance <= 0) {
+                        continue;
+                    }
+
+                    InterestAccrual::create([
+                        'accrual_date' => $date,
+                        'account_id' => $account->id,
+                        'deposit_id' => 0,
+                        'balance_snapshot' => $balance,
+                        'daily_rate' => $rate / $dayBase,
+                        'interest_amount' => (int) round(Money::dailyInterest($balance, $rate, $dayBase) * Money::ACCRUAL_SCALE),
+                        'status' => 1,
+                    ]);
+                    $count++;
+                }
+            });
 
         return $count;
     }
@@ -122,24 +127,19 @@ class InterestService
      */
     public function settleMonth(string $month): array
     {
-        $rows = InterestAccrual::where('status', 1)
+        // 按账户聚合当月精确利息，避免一次性加载整月计提明细（P3）
+        $sums = InterestAccrual::where('status', 1)
             ->where('accrual_date', 'like', $month . '%')
-            ->get()
-            ->groupBy('account_id');
+            ->selectRaw('account_id, SUM(interest_amount) AS precise')
+            ->groupBy('account_id')
+            ->pluck('precise', 'account_id');
 
         $total = 0;
         $accounts = 0;
 
-        DB::transaction(function () use ($rows, &$total, &$accounts, $month) {
-            foreach ($rows as $accountId => $items) {
-                $precise = 0;
-                foreach ($items as $item) {
-                    $precise += (int) $item->interest_amount;
-                    $item->status = 2;
-                    $item->save();
-                }
-
-                $interest = Money::bankersRound($precise / Money::ACCRUAL_SCALE);
+        DB::transaction(function () use ($sums, &$total, &$accounts, $month) {
+            foreach ($sums as $accountId => $precise) {
+                $interest = Money::bankersRound((int) $precise / Money::ACCRUAL_SCALE);
                 if ($interest === 0) {
                     continue;
                 }
@@ -176,6 +176,11 @@ class InterestService
                 $total += $interest;
                 $accounts++;
             }
+
+            // 整月计提明细统一标记为已结算，与逐条 save() 等价
+            InterestAccrual::where('status', 1)
+                ->where('accrual_date', 'like', $month . '%')
+                ->update(['status' => 2]);
 
             if ($total > 0) {
                 $this->ledger->post('interest', [

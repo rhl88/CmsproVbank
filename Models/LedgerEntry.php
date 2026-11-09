@@ -23,6 +23,7 @@ class LedgerEntry extends BaseModel
         'direction',
         'amount',
         'summary',
+        'status',
     ];
 
     protected $casts = [
@@ -31,6 +32,7 @@ class LedgerEntry extends BaseModel
         'direction' => 'integer',
         'amount' => 'integer',
         'summary' => 'string',
+        'status' => 'integer',
         'create_time' => 'datetime:Y-m-d H:i:s',
         'update_time' => 'datetime:Y-m-d H:i:s',
     ];

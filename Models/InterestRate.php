@@ -23,6 +23,7 @@ class InterestRate extends BaseModel
         'base_rate',
         'source',
         'operator_id',
+        'status',
     ];
 
     protected $casts = [
@@ -31,6 +32,7 @@ class InterestRate extends BaseModel
         'base_rate' => 'float',
         'source' => 'integer',
         'operator_id' => 'integer',
+        'status' => 'integer',
         'create_time' => 'datetime:Y-m-d H:i:s',
         'update_time' => 'datetime:Y-m-d H:i:s',
     ];

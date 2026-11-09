@@ -1,7 +1,7 @@
 # 虚拟银行应用 · 使用指南
 
-> 版本：1.0.0 | 更新日期：2026-11-08
-> 应用版本：1.0.0 | 应用 ID：`cmspro.vbank`
+> 版本：1.0.1 | 更新日期：2026-11-09
+> 应用版本：1.0.1 | 应用 ID：`cmspro.vbank`
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 > 本指南帮助开发者与站点管理员安装、配置、运行和验证虚拟银行应用。
@@ -29,7 +29,7 @@
 
 1. 进入「后台 → 应用管理 → 应用市场」，搜索「虚拟银行」或直接安装 `cmspro.vbank` 应用包。
 2. 点击安装，系统会自动调用 `Install::install()`：
-   - 执行 `Migrations/` 下 8 组幂等迁移，创建 32 张 `app_cmspro_vbank_*` 表；
+   - 执行 `Migrations/` 下 9 组幂等迁移（8 组建表 + 1 组增量补列），创建 32 张 `app_cmspro_vbank_*` 表；
    - 按 `manifest.json` 同步 2 个配置组、21 个配置项；
    - 写入会计科目、币种牌价、存贷款/理财产品种子数据；
    - 注入银行实收资本（默认 `100000000000` 分，即 10 亿元仿真资本）。
@@ -58,7 +58,28 @@ php artisan app:install cmspro.vbank
 | 用户中心菜单 | 「我的银行」父菜单 + 6 个子菜单 | 用户中心侧边栏 |
 | 前台路由 | 3 个公开页面可匿名访问 | 浏览器访问 |
 
-> 若需要以 SQL 方式预建表（如 CI 环境），可执行 `sql/migrations/V1_0_0__init_bank_schema.sql`；回滚脚本为 `sql/rollback/R1_0_0__drop_bank_schema.sql`，**执行回滚前必须先备份**。
+> 若需要以 SQL 方式预建表（如 CI 环境），可执行 `sql/migrations/V1_0_0__init_bank_schema.sql`；全量回滚脚本为 `sql/rollback/R1_0_0__drop_bank_schema.sql`，**执行回滚前必须先备份**。
+
+### 2.4 从 v1.0.0 升级到 v1.0.1
+
+本次升级为**增量补列 + 代码整改**，不涉及业务数据迁移，推荐按以下顺序操作：
+
+1. 备份数据库（`mysqldump` 至少覆盖全部 `app_cmspro_vbank_*` 表）与应用目录。
+2. 通过后台「应用管理 → 虚拟银行 → 升级」触发安装器 `Install::upgrade('1.0.0', '1.0.1')`；安装器会先按 `DEPRECATED_FILES` 清理废弃文件，再执行 `Migrations/2026_11_09_000001_add_status_to_app_cmspro_vbank_tables.php`。该迁移用 `Schema::hasColumn()` 判断，可重复执行。
+3. 升级后核对三张表的 `status` 列均已存在且默认值为 1：
+
+   ```sql
+   SELECT TABLE_NAME, COLUMN_DEFAULT FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'status'
+      AND TABLE_NAME IN ('app_cmspro_vbank_ledger_entries',
+                         'app_cmspro_vbank_interest_rates',
+                         'app_cmspro_vbank_audit_logs');
+   ```
+
+4. 若不便走安装器，可在**已备份且确认列不存在**的前提下手工执行 `sql/migrations/V1_0_1__add_status_columns.sql`；回退用 `sql/rollback/R1_0_1__drop_status_columns.sql`（会丢弃 `status` 列数据）。
+5. 升级不覆盖管理员已保存的配置 `value`；配置结构按 `manifest.json` 三向同步。
+
+> 全新安装无需执行 v1.0.1 增量脚本：`V1_0_0__init_bank_schema.sql` 与 8 组建表迁移已直接建出 `status` 列。
 
 ---
 
@@ -217,7 +238,7 @@ php artisan test app/Apps/CmsproVbank/Tests
 
 - 必须使用项目根目录的 `phpunit.xml`（`DB_CONNECTION=sqlite`、`DB_DATABASE=:memory:`），**不要**使用 `phpunit --no-configuration` 绕过配置。
 - 测试基类 `Tests/Feature/VbankTestCase.php` 通过 `RefreshDatabase` + `Install::install()` 幂等建表，并手动注册应用 `ServiceProvider` 以加载路由与视图。
-- 当前基线：13 个测试文件、100 个用例、505 个断言，全部通过。
+- 当前基线：14 个测试文件、117 个用例、977 个断言，全部通过；其中 `SecurityRegressionTest` 17 例覆盖权限码、强制 JSON、普通 `post()` 非 3xx、四类写接口验证与卸载可逆。
 - 若需全量语法检查：对 `app/Apps/CmsproVbank/` 下所有 PHP 文件执行 `php -l`（当前 127 个文件全部通过）。
 
 ---
@@ -252,12 +273,15 @@ CmsproVbank/
 ├── Controllers/                   # Controller 基类 + Admin/User/Home/HomeApi 共 20 个控制器
 ├── Services/                      # 22 个服务类 + Contracts/ + Drivers/
 ├── Models/                        # 32 个 Eloquent 模型
-├── Migrations/                    # 8 组幂等建表迁移
+├── Http/Middleware/               # ForceJsonResponse / EnsureVbankPermission
+├── Migrations/                    # 9 组幂等迁移（8 组建表 + 1 组增量补列）
 ├── Views/                         # 后台 12 + 用户中心 6 + 前台 3 共 21 个 Blade 页面
-├── Tests/                         # Unit + Feature 共 13 个测试文件、100 个用例
+├── Tests/                         # Unit + Feature 共 14 个测试文件、117 个用例
 ├── sql/
-│   ├── migrations/V1_0_0__init_bank_schema.sql   # MySQL 升级脚本
-│   └── rollback/R1_0_0__drop_bank_schema.sql    # MySQL 回滚脚本
+│   ├── migrations/V1_0_0__init_bank_schema.sql   # MySQL 建表脚本
+│   ├── migrations/V1_0_1__add_status_columns.sql # v1.0.1 增量升级脚本
+│   ├── rollback/R1_0_0__drop_bank_schema.sql    # 全量回滚脚本
+│   └── rollback/R1_0_1__drop_status_columns.sql # v1.0.1 增量回滚脚本
 ├── doc/                           # 三类应用文档
 ├── Assets/                        # 静态资源预留
 └── Console/                       # 命令预留
@@ -268,7 +292,7 @@ CmsproVbank/
 ## 九、常见问题
 
 **Q：安装后前台页面能打开，但所有接口返回「数据表不存在」？**
-A：应用迁移由 `Install::runMigrations()` 兜底执行。请确认是通过后台安装流程启用的，而不是直接把目录拷进 `app/Apps/`。可重新点击「安装/升级」或手动执行 `sql/migrations/V1_0_0__init_bank_schema.sql`。
+A：应用迁移由 `Install::runMigrations()` 兜底执行。请确认是通过后台安装流程启用的，而不是直接把目录拷进 `app/Apps/`。可重新点击「安装/升级」或手动执行 `sql/migrations/V1_0_0__init_bank_schema.sql`；从 v1.0.0 升级则见 2.4 节。
 
 **Q：为什么客户存入时提示「钱包余额不足」？**
 A：资金底座默认是「独立账本」，钱包余额在应用自有 `wallets` 表中，初始为 0。需先通过该底座的充值途径给客户钱包入账，或在测试/演示环境中用 `WalletService::credit()` 注入仿真资金。切换到 Points / Finance 底座后，钱包余额会改读对应应用的账户。
@@ -298,3 +322,4 @@ A：迁移已对非 SQLite 驱动做条件判断；若仍报错，请确认没�
 | 版本 | 日期 | 说明 |
 |------|------|------|
 | 1.0.0 | 2026-11-08 | 初始版本，交付三终端、全业务模块、SQL 升级/回滚脚本与应用级测试 |
+| 1.0.1 | 2026-11-09 | 验收整改：强制 JSON 与权限中间件、设置/开户参数白名单、三终端视图与交互规范、批处理分批、三表补 `status`、增量迁移与 SQL 升级/回滚脚本、17 个回归用例 |

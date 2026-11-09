@@ -30,6 +30,16 @@ class Install
 
     private const LOG_TAG = '[cmspro.vbank][install] ';
 
+    /**
+     * 升级时待清理的废弃文件清单（相对应用根目录）。
+     *
+     * 安装包升级走 extractTo() 解压覆盖、只覆盖不删除，历史版本若删除或重命名过文件，
+     * 必须在此登记，否则残留文件被 autoload 命中会引发难以排查的异常。
+     * v1.0.1 仅新增文件（中间件、增量迁移、SQL 脚本），无废弃项，故为空数组；
+     * 运行时数据目录（storage/、public/uploads/）禁止列入本清单。
+     */
+    private const DEPRECATED_FILES = [];
+
     public function install(): void
     {
         $this->runMigrations();
@@ -47,10 +57,25 @@ class Install
 
     public function upgrade(string $fromVersion, string $toVersion): void
     {
+        $this->purgeDeprecatedFiles();
         $this->runMigrations();
         $this->seedDefaultConfigs();
         $this->seedDefaults();
         Log::info(self::LOG_TAG . "升级完成：{$fromVersion} → {$toVersion}");
+    }
+
+    /**
+     * 逐项清理历史版本残留文件；仅删除清单内的具体文件，绝不递归删除目录。
+     */
+    protected function purgeDeprecatedFiles(): void
+    {
+        foreach (self::DEPRECATED_FILES as $relative) {
+            $absolute = __DIR__ . '/' . ltrim($relative, '/');
+            if (is_file($absolute)) {
+                @unlink($absolute);
+                Log::info(self::LOG_TAG . '清理废弃文件', ['file' => $relative]);
+            }
+        }
     }
 
     /**

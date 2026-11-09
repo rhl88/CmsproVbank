@@ -79,15 +79,17 @@ class BatchService
     private function daily(string $date): array
     {
         $accrued = $this->interest->accrueDaily($date);
-        $dayTxns = \App\Apps\CmsproVbank\Models\Transfer::where('create_time', '>=', $date . ' 00:00:00')
-            ->where('create_time', '<=', $date . ' 23:59:59')
-            ->get();
+        // 只做两次聚合查询，避免把当日全部流水载入内存（P2/P3）
+        $dayQuery = \App\Apps\CmsproVbank\Models\Transfer::where('create_time', '>=', $date . ' 00:00:00')
+            ->where('create_time', '<=', $date . ' 23:59:59');
+        $dayCount = (clone $dayQuery)->count();
+        $dayAmount = (int) (clone $dayQuery)->sum('amount');
         ClearingBatch::create([
             'batch_no' => Money::number('CLR'),
             'batch_date' => $date,
             'channel' => 3,
-            'total_count' => $dayTxns->count(),
-            'total_amount' => (int) $dayTxns->sum('amount'),
+            'total_count' => $dayCount,
+            'total_amount' => $dayAmount,
             'difference_amount' => 0,
             'status' => 2,
         ]);
@@ -95,7 +97,7 @@ class BatchService
         // 日切重置当日累计交易额
         Account::query()->update(['daily_turnover' => 0]);
 
-        return ['accrued_accounts' => $accrued, 'rate' => $this->interest->rateFor($date), 'cleared' => $dayTxns->count()];
+        return ['accrued_accounts' => $accrued, 'rate' => $this->interest->rateFor($date), 'cleared' => $dayCount];
     }
 
     private function monthly(string $date): array
@@ -129,7 +131,8 @@ class BatchService
         $total = 0;
 
         DB::transaction(function () use ($endDate, &$clearedDeposits, &$clearedAccounts, &$total) {
-            foreach (Deposit::where('status', 1)->get() as $deposit) {
+            Deposit::where('status', 1)->chunkById(200, function ($deposits) use ($endDate, &$clearedDeposits) {
+                foreach ($deposits as $deposit) {
                 $interest = $this->interest->interestByDays($deposit, $endDate);
                 $account = Account::find($deposit->account_id);
                 if ($account) {
@@ -142,9 +145,12 @@ class BatchService
                 $deposit->withdraw_date = $endDate;
                 $deposit->save();
                 $clearedDeposits++;
-            }
+                }
+            });
 
-            foreach (Account::where('account_type', 1)->where('balance', '>', 0)->get() as $account) {
+            Account::where('account_type', 1)->where('balance', '>', 0)
+                ->chunkById(200, function ($accounts) use (&$clearedAccounts, &$total) {
+                foreach ($accounts as $account) {
                 $customer = Customer::find($account->customer_id);
                 if (! $customer) {
                     continue;
@@ -157,7 +163,8 @@ class BatchService
                 $account->save();
                 $total += $amount;
                 $clearedAccounts++;
-            }
+                }
+            });
 
             if ($total > 0) {
                 $this->ledger->post('batch', [
@@ -182,7 +189,9 @@ class BatchService
         $orders = 0;
 
         DB::transaction(function () use (&$paid, &$orders) {
-            foreach (WithdrawalQueue::whereIn('status', [1, 2])->orderBy('id')->get() as $queue) {
+            WithdrawalQueue::whereIn('status', [1, 2])->orderBy('id')
+                ->chunkById(200, function ($queues) use (&$paid, &$orders) {
+                foreach ($queues as $queue) {
                 $need = (int) $queue->amount - (int) $queue->paid_amount;
                 if ($need <= 0) {
                     $queue->status = 3;
@@ -214,7 +223,8 @@ class BatchService
                 $queue->save();
                 $paid += $need;
                 $orders++;
-            }
+                }
+            });
         });
 
         return ['orders' => $orders, 'amount' => $paid];
@@ -276,18 +286,31 @@ class BatchService
         }
 
         $limit = $this->settings->intVal('insurance_limit');
+
+        // 三次聚合预取债权，避免逐客户 N+1 查询；客户按 chunkById 分批读入
+        $balances = Account::where('account_type', 1)
+            ->selectRaw('customer_id, SUM(balance) AS total')->groupBy('customer_id')
+            ->pluck('total', 'customer_id');
+        $queuedAmount = WithdrawalQueue::whereIn('status', [1, 2])
+            ->selectRaw('customer_id, SUM(amount) AS total')->groupBy('customer_id')
+            ->pluck('total', 'customer_id');
+        $queuedPaid = WithdrawalQueue::whereIn('status', [1, 2])
+            ->selectRaw('customer_id, SUM(paid_amount) AS total')->groupBy('customer_id')
+            ->pluck('total', 'customer_id');
+
         $claims = [];
-        foreach (Customer::where('status', 1)->get() as $customer) {
-            $balance = (int) Account::where('customer_id', $customer->id)->where('account_type', 1)->sum('balance');
-            $queued = (int) WithdrawalQueue::where('customer_id', $customer->id)
-                ->whereIn('status', [1, 2])
-                ->sum('amount') - (int) WithdrawalQueue::where('customer_id', $customer->id)
-                ->whereIn('status', [1, 2])->sum('paid_amount');
-            $claim = max(0, $balance + $queued);
-            if ($claim > 0) {
-                $claims[$customer->id] = ['user_id' => $customer->user_id, 'claim' => $claim, 'balance' => $balance];
-            }
-        }
+        Customer::where('status', 1)->select(['id', 'user_id'])
+            ->chunkById(200, function ($customers) use (&$claims, $balances, $queuedAmount, $queuedPaid) {
+                foreach ($customers as $customer) {
+                    $id = $customer->id;
+                    $balance = (int) $balances->get($id, 0);
+                    $queued = (int) $queuedAmount->get($id, 0) - (int) $queuedPaid->get($id, 0);
+                    $claim = max(0, $balance + $queued);
+                    if ($claim > 0) {
+                        $claims[$id] = ['user_id' => $customer->user_id, 'claim' => $claim, 'balance' => $balance];
+                    }
+                }
+            });
 
         $priority = [];
         $sumPriority = 0;
@@ -320,13 +343,17 @@ class BatchService
         $total = 0;
         DB::transaction(function () use ($payout, $claims, &$total) {
             $balance = $this->fundBalance();
+            // 一次性取出相关活期账户，避免循环内逐条查询（P4）
+            $accountMap = Account::where('account_type', 1)
+                ->whereIn('customer_id', array_keys($payout))
+                ->get()->keyBy('customer_id');
             foreach ($payout as $customerId => $amount) {
                 $amount = min($amount, $balance, $claims[$customerId]['claim']);
                 if ($amount <= 0) {
                     continue;
                 }
                 $this->wallet->credit($claims[$customerId]['user_id'], $amount, '存款保障基金赔付');
-                $account = Account::where('customer_id', $customerId)->where('account_type', 1)->first();
+                $account = $accountMap->get($customerId);
                 if ($account) {
                     $deduct = min($amount, (int) $account->balance);
                     $account->balance = (int) $account->balance - $deduct;

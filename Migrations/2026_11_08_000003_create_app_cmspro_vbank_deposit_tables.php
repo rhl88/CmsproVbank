@@ -74,10 +74,12 @@ return new class extends Migration
             $table->decimal('base_rate', 10, 4)->default(0)->comment('基准年利率（%）');
             $table->unsignedTinyInteger('source')->default(1)->comment('来源：1-管理员设定 2-日终生成 3-公开随机');
             $table->unsignedBigInteger('operator_id')->default(0)->comment('设定人ID，0 表示系统');
+            $table->unsignedTinyInteger('status')->default(1)->comment('状态：1-有效 2-作废');
             $table->timestamp('create_time')->nullable()->comment('创建时间');
             $table->timestamp('update_time')->nullable()->comment('更新时间');
 
             $table->unique(['rate_date'], 'uk_vb_rates_date');
+            $table->index(['status'], 'idx_vb_rates_status');
             });
 
         if (Schema::getConnection()->getDriverName() !== 'sqlite') {

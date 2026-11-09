@@ -16,6 +16,36 @@ class SettingsService
     /** 配置项 code 前缀，与 Install::seedDefaultConfigs() 的前缀化规则一致 */
     public const CODE_PREFIX = 'app_cmspro_vbank_';
 
+    /**
+     * 允许后台设置页写入的配置项白名单
+     *
+     * 与 Config/vbank.php 及 manifest.json → config_groups 严格一一对应；
+     * 设置接口只接受这些键，杜绝 $request->all() 带入任意字段。
+     */
+    public const ALLOWED_KEYS = [
+        'ledger_mode',
+        'points_type_id',
+        'currency_type_id',
+        'base_currency',
+        'interest_day_base',
+        'bank_capital',
+        'insurance_limit',
+        'single_limit',
+        'daily_limit',
+        'aml_threshold',
+        'allow_negative_rate',
+        'batch_enabled',
+        'demand_annual_rate',
+        'time_3m_rate',
+        'time_6m_rate',
+        'time_12m_rate',
+        'loan_annual_rate',
+        'penalty_annual_rate',
+        'transfer_fee_rate',
+        'card_annual_fee',
+        'credit_apr',
+    ];
+
     /** 请求内缓存，避免同一请求重复查库 */
     private array $cache = [];
 
@@ -61,9 +91,8 @@ class SettingsService
      */
     public function all(): array
     {
-        $keys = array_keys((array) config('apps.cmspro.vbank', []));
         $result = [];
-        foreach ($keys as $key) {
+        foreach (self::ALLOWED_KEYS as $key) {
             $result[$key] = $this->get($key);
         }
 
@@ -75,11 +104,11 @@ class SettingsService
      */
     public function save(array $values, int $operatorId = 0): array
     {
-        $allowed = array_keys((array) config('apps.cmspro.vbank', []));
         $saved = [];
 
         foreach ($values as $key => $value) {
-            if (! in_array($key, $allowed, true)) {
+            // 白名单兜底：即便调用方绕过控制器，也只接受已声明的配置键
+            if (! in_array($key, self::ALLOWED_KEYS, true)) {
                 continue;
             }
 

@@ -1,7 +1,7 @@
 # 虚拟银行应用 · 特性清单
 
-> 版本：1.0.0 | 更新日期：2026-11-08
-> 应用版本：1.0.0 | 应用 ID：`cmspro.vbank`
+> 版本：1.0.1 | 更新日期：2026-11-09
+> 应用版本：1.0.1 | 应用 ID：`cmspro.vbank`
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 > 本文档系统整理 CmsPro v5 应用开发框架的应用特性，并逐项标注本应用中的对应实现位置，作为应用开发、验收与二次开发的官方参考。
@@ -58,11 +58,11 @@ flowchart TD
 | # | 特性 | 说明 | 实现位置 |
 |---|------|------|---------|
 | 10 | 后台管理端（admin） | 中间件 `['web','auth:admin','permission:admin']`，12 个页面 | `Routes/admin.php`、`Views/Admin/` |
-| 11 | 后台数据接口 | 中间件 `['web','auth:admin']`，约 90 个接口 | `Routes/admin_api.php`、`Controllers/Admin/` |
+| 11 | 后台数据接口 | 中间件 `['web','auth:admin','ForceJsonResponse','EnsureVbankPermission']`，67 个接口按 11 个业务域分组鉴权 | `Routes/admin_api.php`、`Http/Middleware/`、`Controllers/Admin/` |
 | 12 | 用户中心端（user） | 中间件 `['web','auth:web']`，6 个页面，数据按当前用户隔离 | `Routes/user.php`、`Controllers/User/` |
-| 13 | 用户中心数据接口 | 中间件 `['web','auth:web']`，控制器内强制写入 `customer_id` | `Routes/user_api.php` |
+| 13 | 用户中心数据接口 | 中间件 `['web','auth:web','ForceJsonResponse']`，控制器内强制写入 `customer_id` | `Routes/user_api.php` |
 | 14 | 前台展示端（home） | 中间件 `['web']`，游客可访问，3 个页面 | `Routes/home.php`、`Views/Home/` |
-| 15 | 前台公开 API | 中间件 `['web','throttle:60,1']`，仅返回公开信息 | `Routes/home_api.php`、`Controllers/HomeApi/PublicController.php` |
+| 15 | 前台公开 API | 中间件 `['web','throttle:60,1','ForceJsonResponse']`，仅返回公开信息 | `Routes/home_api.php`、`Controllers/HomeApi/PublicController.php` |
 
 三终端页面清单：
 
@@ -79,17 +79,20 @@ flowchart TD
 | # | 路由组 | 前缀 | 中间件 | 路由文件 |
 |---|--------|------|--------|---------|
 | 16 | 后台页面 | `/admin/cmspro/vbank` | `web, auth:admin, permission:admin` | `Routes/admin.php` |
-| 17 | 后台 API | `/api/admin/cmspro/vbank` | `web, auth:admin` | `Routes/admin_api.php` |
+| 17 | 后台 API | `/api/admin/cmspro/vbank` | `web, auth:admin, ForceJsonResponse, EnsureVbankPermission:<业务域>` | `Routes/admin_api.php` |
 | 18 | 用户页面 | `/user/cmspro/vbank` | `web, auth:web` | `Routes/user.php` |
-| 19 | 用户 API | `/api/user/cmspro/vbank` | `web, auth:web` | `Routes/user_api.php` |
+| 19 | 用户 API | `/api/user/cmspro/vbank` | `web, auth:web, ForceJsonResponse` | `Routes/user_api.php` |
 | 20 | 前台页面 | `/cmspro/vbank` | `web` | `Routes/home.php` |
-| 21 | 公开 API | `/api/cmspro/vbank` | `web, throttle:60,1` | `Routes/home_api.php` |
+| 21 | 公开 API | `/api/cmspro/vbank` | `web, throttle:60,1, ForceJsonResponse` | `Routes/home_api.php` |
 
 其他路由特性：
 
 - 路由命名统一 `cmspro.vbank.{terminal}.{name}`，由 `ServiceProvider::registerRoutes()` 的 `->name()` 前缀统一生成。
 - 带 `{id}` 的路由均加 `->whereNumber('id')` 约束。
-- 后台页面路由使用 `permission:admin`；业务写权限在控制器内按权限码校验，后台 API 不再重复挂 permission 中间件。
+- 后台页面路由使用 `permission:admin` 做终端级鉴权。
+- 后台 API 由 `EnsureVbankPermission:<权限码>` 中间件按 11 个业务域分组兜底校验（`AdminUser::hasPermission()`，超管直通，拒绝返回 40101 / HTTP 403）；前端 `data-permission` + `hidePermButtons()` 只控制按钮显隐，不替代后端校验。
+- 三组数据接口统一挂载 `ForceJsonResponse`，在路由执行前补 `Accept: application/json`，保证 `$request->validate()` 失败恒返回 422 JSON，避免 `fetch()` 拿到 302 HTML。
+- `SettingController::save()` 仅接收 `SettingsService::ALLOWED_KEYS` 白名单内的配置键，不使用 `$request->all()`。
 - 公开接口只返回利率、汇率、产品与客户/账户计数，不返回任何客户明细。
 - 用户端接口一律以 `Controller::customerId()` 覆盖请求中的 `customer_id`，避免越权查询。
 
@@ -161,8 +164,10 @@ flowchart TD
 
 | 文件 | 用途 |
 |------|------|
-| `sql/migrations/V1_0_0__init_bank_schema.sql` | MySQL 可执行升级脚本，`CREATE TABLE IF NOT EXISTS` + 中文 COMMENT |
-| `sql/rollback/R1_0_0__drop_bank_schema.sql` | 逆序 `DROP TABLE IF EXISTS` 回滚脚本，执行前必须备份 |
+| `sql/migrations/V1_0_0__init_bank_schema.sql` | MySQL 可执行建表脚本，`CREATE TABLE IF NOT EXISTS` + 中文 COMMENT |
+| `sql/migrations/V1_0_1__add_status_columns.sql` | v1.0.1 增量升级：为三张流水表补 `status` 列与索引 |
+| `sql/rollback/R1_0_1__drop_status_columns.sql` | v1.0.1 增量回滚：移除上述列与索引，执行前必须备份 |
+| `sql/rollback/R1_0_0__drop_bank_schema.sql` | 逆序 `DROP TABLE IF EXISTS` 全量回滚脚本，执行前必须备份 |
 
 ---
 
@@ -222,7 +227,8 @@ flowchart TD
 | `cmspro.vbank.batch.run` | 日终批处理执行 |
 | `cmspro.vbank.setting.manage` | 银行参数设置 |
 
-- 后台页面由 `permission:admin` 中间件统一鉴权；后台视图引入 `@include('admin.partials.permission-script')` 控制按钮级显隐。
+- 后台页面由 `permission:admin` 统一鉴权；后台 API 由上表 11 个权限码经 `EnsureVbankPermission` 中间件兜底校验。
+- 后台视图在 `</style>` 之后引入 `@include('admin.partials.permission-script')`，工具栏按钮带 `data-permission`，由 `hidePermButtons()` 控制显隐；危险操作追加 `layer.confirm` 二次确认。
 - 待办注入使用的 `permission_code` 与上表 code 一致（`cmspro.vbank.risk.manage`、`cmspro.vbank.batch.run`）。
 - 用户中心不依赖后台权限码，改为按 `user_id → customer_id → account_id` 强制归属校验。
 
@@ -302,9 +308,10 @@ flowchart TD
 | 项目 | 结果 |
 |------|------|
 | 测试命令 | `php artisan test app/Apps/CmsproVbank/Tests`（使用项目 `phpunit.xml` 的 sqlite `:memory:`） |
-| 测试规模 | 13 个测试文件、100 个用例、505 个断言，全部通过 |
+| 测试规模 | 14 个测试文件、117 个用例、977 个断言，全部通过 |
+| 回归重点 | `SecurityRegressionTest` 17 例：F61/F62 普通表单写接口非 3xx、F50 权限码与 manifest 比对、S8 白名单、F52 四类验证、F41 卸载可逆、增量迁移幂等 |
 | 覆盖范围 | 安装/种子/幂等、金额与银行家舍入、复式总账与冲正、开户存取与风控、提款队列、计息、定期、转账、资金底座、批处理、报表、三终端路由与鉴权、银行卡/信贷/理财/外汇/票据 |
-| PHP 语法 | 127 个 PHP 文件 `php -l` 全部通过 |
+| PHP 语法 | 131 个 PHP 文件 `php -l` 全部通过 |
 | 框架改动 | 0（全部改动位于 `app/Apps/CmsproVbank/`） |
 
 ---
@@ -314,3 +321,4 @@ flowchart TD
 | 版本 | 日期 | 说明 |
 |------|------|------|
 | 1.0.0 | 2026-11-08 | 初始版本：三终端全覆盖、32 张表、22 个服务、完整银行业务闭环与应用级测试 |
+| 1.0.1 | 2026-11-09 | 验收整改：后台 API 强制 JSON 与业务域权限中间件、设置白名单、三终端视图规范与交互整改、批处理改 chunkById、三张表补 status 基础字段（含增量迁移与 SQL 升级/回滚脚本）、补充 17 个回归用例 |

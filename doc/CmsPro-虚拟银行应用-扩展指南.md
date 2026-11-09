@@ -1,7 +1,7 @@
 # CmsPro 虚拟银行应用扩展指南
 
-> 版本：1.0.0 | 更新日期：2026-11-08
-> 适用应用：`CmsproVbank` v1.0.0+（应用 ID `cmspro.vbank`）
+> 版本：1.0.1 | 更新日期：2026-11-09
+> 适用应用：`CmsproVbank` v1.0.1+（应用 ID `cmspro.vbank`）
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 ---
@@ -369,6 +369,19 @@ $recent = Transaction::where('account_id', $accountId)
 | 测试 | 二次开发后运行 `php artisan test app/Apps/CmsproVbank/Tests`，不要绕过项目 `phpunit.xml` |
 | 文档同步 | 修改表结构、配置项、接口或钩子后，必须同步更新本应用 `doc/` 下三类文档 |
 
+### HTTP 中间件扩展点
+
+| 中间件 | 挂载位置 | 作用 | 扩展约定 |
+|--------|---------|------|---------|
+| `Http\Middleware\ForceJsonResponse` | 后台 / 用户 / 前台三组 API | 路由执行前补 `Accept: application/json`，使 `$request->validate()` 失败恒返回 422 JSON | 新增 API 路由组时务必一并挂载；不要改用 `postJson()` 规避 302 问题 |
+| `Http\Middleware\EnsureVbankPermission` | 后台 API 的 11 个业务域分组 | 按 manifest 权限码调用 `AdminUser::hasPermission()` 兜底，拒绝返回 40101 / HTTP 403 | 新增后台路由必须归入某个已声明权限码的分组；新增权限码需同步 `manifest.json`、菜单与前端 `data-permission` |
+
+应用级中间件只在 `ServiceProvider::registerRoutes()` 中注册，不修改框架 `bootstrap/app.php` 或 `app/Http/Kernel.php`。若二次开发新增中间件，同样放在应用 `Http/Middleware/` 下，为保持白名单隔离，不要改动框架全局中间件栈。
+
+### 增量数据库变更
+
+v1.0.1 起，任何表结构变更须同时交付：Laravel 增量迁移（`hasColumn()` / `hasTable()` 幂等 + `down()` 可逆）、`sql/migrations/` 下的 MySQL 升级脚本、`sql/rollback/` 下的回滚脚本，并在 `Install::DEPRECATED_FILES` 登记被删除或重命名的文件。全新安装的建表迁移与 `V1_0_0__init_bank_schema.sql` 也要同步补上新列，避免「升级」与「新装」两条路径结构不一致。
+
 ### 已知边界
 
 - 仿真环境不含真实支付通道、征信对接与监管报送；跨行清算、外汇牌价、理财产品均为站内模拟数据。
@@ -383,3 +396,4 @@ $recent = Transaction::where('account_id', $accountId)
 | 版本 | 日期 | 更新人 | 说明 |
 |------|------|--------|------|
 | 1.0.0 | 2026-11-08 | 开发团队 | 初始版本：Service 门面、资金底座契约、自定义 Action 钩子、金额工具与扩展约束 |
+| 1.0.1 | 2026-11-09 | 开发团队 | 补充 HTTP 中间件扩展点、权限码分组约定与增量迁移规范 |

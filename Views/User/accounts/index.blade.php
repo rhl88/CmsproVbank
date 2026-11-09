@@ -86,6 +86,22 @@
                     <label class="layui-form-label">存单 ID</label>
                     <div class="layui-input-block"><input type="number" name="id" placeholder="提前支取需填写定期存单 ID，可在「定期存款」页查看" class="layui-input" autocomplete="off" lay-verify="required"></div>
                 </div>
+                <div class="layui-form-item dynamic-field">
+                    <label class="layui-form-label">付款账户 ID</label>
+                    <div class="layui-input-block"><input type="number" name="from_account_id" placeholder="从列表操作列进入会自动带入" class="layui-input" autocomplete="off"></div>
+                </div>
+                <div class="layui-form-item dynamic-field">
+                    <label class="layui-form-label">收款账号</label>
+                    <div class="layui-input-block"><input type="text" name="to_account_no" placeholder="请输入收款方账号" class="layui-input" autocomplete="off"></div>
+                </div>
+                <div class="layui-form-item dynamic-field">
+                    <label class="layui-form-label">收款行代码</label>
+                    <div class="layui-input-block"><input type="text" name="to_bank_code" placeholder="留空为行内转账（免手续费）；填写则按跨行汇款办理" class="layui-input" autocomplete="off"><div class="vbank-field-tip" style="color:#999;font-size:12px;margin-top:4px;">留空 = 行内转账，免手续费；填写收款行代码 = 跨行汇款，按费率收取手续费。</div></div>
+                </div>
+                <div class="layui-form-item dynamic-field">
+                    <label class="layui-form-label">用途</label>
+                    <div class="layui-input-block"><input type="text" name="purpose" placeholder="选填，如：货款、还款、生活费" class="layui-input" autocomplete="off"></div>
+                </div>
     </form>
     <div class="bottom"><div class="button-container">
         <button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="btnSubmit" lay-submit lay-filter="vbankSubmit">提交</button>
@@ -115,7 +131,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         statusCode: { 401: function () { layer.msg('登录已过期', { icon: 2 }, function () { top.location.href = '/login'; }); } }
     });
     form.render();
-    var actions = {"open": {"label": "开户", "url": "/api/user/cmspro/vbank/accounts", "method": "POST", "fields": ["real_name", "cert_no", "phone", "email"]}, "deposit": {"label": "存入", "url": "/api/user/cmspro/vbank/deposit", "method": "POST", "fields": ["account_id", "amount"]}, "withdraw": {"label": "取出", "url": "/api/user/cmspro/vbank/withdraw", "method": "POST", "fields": ["account_id", "amount"], "confirm": "确认执行「取出」吗？该操作将写入业务账务，不可撤销。"}, "time": {"label": "开立定期", "url": "/api/user/cmspro/vbank/deposits", "method": "POST", "fields": ["account_id", "product_id", "amount"]}, "early": {"label": "提前支取", "url": "/api/user/cmspro/vbank/deposits/{id}/withdraw", "method": "POST", "fields": ["id"], "confirm": "确认执行「提前支取」吗？该操作将写入业务账务，不可撤销。"}};
+    var actions = {"open": {"label": "开户", "url": "/api/user/cmspro/vbank/accounts", "method": "POST", "fields": ["real_name", "cert_no", "phone", "email"]}, "deposit": {"label": "存入", "url": "/api/user/cmspro/vbank/deposit", "method": "POST", "fields": ["account_id", "amount"]}, "withdraw": {"label": "取出", "url": "/api/user/cmspro/vbank/withdraw", "method": "POST", "fields": ["account_id", "amount"], "confirm": "确认执行「取出」吗？该操作将写入业务账务，不可撤销。"}, "time": {"label": "开立定期", "url": "/api/user/cmspro/vbank/deposits", "method": "POST", "fields": ["account_id", "product_id", "amount"]}, "transfer": {"label": "转账", "url": "/api/user/cmspro/vbank/transfers", "method": "POST", "fields": ["from_account_id", "to_account_no", "amount"], "optional": ["to_bank_code", "purpose"], "confirm": "确认发起转账吗？该操作将立即从付款账户扣款，不可撤销。"}, "early": {"label": "提前支取", "url": "/api/user/cmspro/vbank/deposits/{id}/withdraw", "method": "POST", "fields": ["id"], "confirm": "确认执行「提前支取」吗？该操作将写入业务账务，不可撤销。"}};
     var tableIns = table.render({
         elem: '#dataTable',
         url: '/api/user/cmspro/vbank/accounts',
@@ -123,11 +139,12 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         request: { pageName: 'page', limitName: 'per_page' },
         skin: false,
         cols: [[{field:'id',title:'ID',width:70},{field:'account_no',title:'账号',width:200},{field:'bank_name',title:'所属银行',minWidth:150, templet:function(d){var v=d.bank_name||'未分配机构';return '<span title="'+esc(v)+'">'+esc(v)+'</span>';}},{field:'account_type',title:'类型',width:100, templet:function(d){return esc(d.account_type_text||'其他');}},{field:'balance',title:'余额（分）',width:150},{field:'available',title:'可用（分）',width:150},{field:'status',title:'状态',width:90,templet:function(d){var m={1:['green','正常'],2:['blue','处理中'],3:['orange','异常'],4:['gray','已结清']};var v=m[Number(d.status)]||['gray','停用'];return '<span class="layui-badge layui-bg-'+v[0]+'">'+v[1]+'</span>';}},{field:'open_date',title:'开户日',minWidth:120},
-            {title:'操作', width:250, fixed:'right', align:'center', templet: function (d) {
+            {title:'操作', width:310, fixed:'right', align:'center', templet: function (d) {
                 // 行内按钮直接作用于当前账户；提前支取面向定期存单，故只带行信息用于提示
                 return '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal row-op" lay-event="deposit" data-id="' + d.id + '">存入</button>'
                     + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary row-op" lay-event="withdraw" data-id="' + d.id + '">取出</button>'
                     + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary row-op" lay-event="time" data-id="' + d.id + '">开立定期</button>'
+                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary row-op" lay-event="transfer" data-id="' + d.id + '">转账</button>'
                     + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger row-op" lay-event="early" data-id="' + d.id + '">提前支取</button>';
             }}
         ]],
@@ -152,29 +169,41 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
         $('#opForm')[0].reset();
         $('#opForm .dynamic-field').hide();
-        cfg.fields.forEach(function (name) { $('#opForm [name="' + name + '"]').closest('.dynamic-field').show(); });
+        // fields 为必填项，optional 为选填项；两者都要展示
+        var visible = cfg.fields.concat(cfg.optional || []);
+        visible.forEach(function (name) { $('#opForm [name="' + name + '"]').closest('.dynamic-field').show(); });
 
         // 自动带入账户 ID，并置为只读，避免用户改成别的账户
-        var $acc = $('#opForm [name="account_id"]');
-        if (row && row.id && cfg.fields.indexOf('account_id') !== -1) {
-            $acc.val(row.id).attr('readonly', true).addClass('layui-disabled');
-        } else {
-            $acc.val('').attr('readonly', false).removeClass('layui-disabled');
-        }
+        // 存入/取出/开立定期用 account_id；转账用 from_account_id，语义相同
+        ['account_id', 'from_account_id'].forEach(function (key) {
+            if (cfg.fields.indexOf(key) === -1) return;
+            var $input = $('#opForm [name="' + key + '"]');
+            if (row && row.id) {
+                $input.val(row.id).attr('readonly', true).addClass('layui-disabled');
+            } else {
+                $input.val('').attr('readonly', false).removeClass('layui-disabled');
+            }
+        });
 
         // 账号提示：让用户确认操作对象
-        var tip = row
-            ? '<div style="padding:8px 10px;background:#f6f9ff;border:1px solid #dbe7ff;border-radius:4px;margin-bottom:12px;font-size:13px;color:#3c5a8a;">'
-                + (cfg.fields.indexOf('account_id') !== -1
-                    ? '操作账户：<b>' + esc(row.account_no) + '</b>（ID ' + row.id + '）'
-                    : '当前账户：<b>' + esc(row.account_no) + '</b>；提前支取请填写要支取的<b>定期存单 ID</b>')
-                + '</div>'
-            : '';
+        var hasAccount = cfg.fields.indexOf('account_id') !== -1;
+        var hasFromAccount = cfg.fields.indexOf('from_account_id') !== -1;
+        var tip = '';
+        if (row) {
+            var hint = hasAccount || hasFromAccount
+                ? '操作账户：<b>' + esc(row.account_no) + '</b>（ID ' + row.id + '）'
+                : '当前账户：<b>' + esc(row.account_no) + '</b>；提前支取请填写要支取的<b>定期存单 ID</b>';
+            if (hasFromAccount) {
+                hint += '<br>付款账户为当前行；收款行代码留空即行内转账（免手续费）。';
+            }
+            tip = '<div style="padding:8px 10px;background:#f6f9ff;border:1px solid #dbe7ff;border-radius:4px;margin-bottom:12px;font-size:13px;color:#3c5a8a;line-height:1.7;">'
+                + hint + '</div>';
+        }
         $('#opForm .vbank-row-tip').remove();
         if (tip) $('#opForm').prepend('<div class="vbank-row-tip">' + tip + '</div>');
 
         form.render();
-        currentIndex = layer.open({ shade: [0.5, '#000'], shadeClose: 0, closeBtn: 1, type: 1, title: cfg.label, area: ['560px', '500px'], content: $('#formPanel'), success: function () { $('#formPanel').show(); } });
+        currentIndex = layer.open({ shade: [0.5, '#000'], shadeClose: 0, closeBtn: 1, type: 1, title: cfg.label, area: ['560px', '580px'], content: $('#formPanel'), success: function () { $('#formPanel').show(); } });
     }
 
     // 行内操作按钮
@@ -252,9 +281,10 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     function doSubmit() {
         if (!currentCfg || submitting) return;
         var data = {};
-        currentCfg.fields.forEach(function (name) {
+        // 必填 + 选填都要提交；选填为空时不带该键，交给后端按默认语义处理
+        currentCfg.fields.concat(currentCfg.optional || []).forEach(function (name) {
             var v = $('#opForm [name="' + name + '"]').val();
-            if (v !== '' && v !== null) data[name] = v;
+            if (v !== '' && v !== null && v !== undefined) data[name] = v;
         });
         var missing = currentCfg.fields.filter(function (name) { return !data[name]; });
         if (missing.length) { layer.msg('请填写全部必填项', { icon: 2 }); return; }

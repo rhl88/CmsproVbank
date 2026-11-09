@@ -20,6 +20,14 @@
         .vbank-card h3 { font-size: 14px; font-weight: 500; margin-bottom: 10px; }
         .vbank-card p, .vbank-card li { font-size: 14px; line-height: 1.9; color: #5f5f5f; }
         .vbank-hint { color: #5f5f5f; font-size: 12px; margin-left: 10px; }
+        /* 中文名称比英文键名长，给 label 留出足够宽度并允许折行 */
+        #settingForm .layui-form-label { width: 200px; white-space: normal; line-height: 1.4; text-align: right; }
+        #settingForm .layui-input-block { margin-left: 230px; }
+        .vbank-field-tip { color: #999; font-size: 12px; line-height: 1.7; margin-top: 4px; }
+        @media (max-width: 640px) {
+            #settingForm .layui-form-label { width: 100%; text-align: left; }
+            #settingForm .layui-input-block { margin-left: 0; }
+        }
     </style>
     @include('admin.partials.permission-script')
 </head>
@@ -27,7 +35,9 @@
 <div class="pear-container">
 
     <div class="vbank-card"><h3>资金底座（后台可切换）</h3><div id="modeList"></div></div>
-    <div class="vbank-card"><h3>银行参数</h3><form class="layui-form" lay-filter="vbankForm" id="settingForm" style="max-width:760px;"></form>
+    <div class="vbank-card"><h3>银行参数设置</h3>
+        <p>表单名称与说明取自应用配置声明（manifest.json），金额一律以「分」为单位，利率填百分比数值。</p>
+        <form class="layui-form" lay-filter="vbankForm" id="settingForm" style="max-width:760px;"></form>
         <button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="btnSave" data-permission="cmspro.vbank.setting.manage" style="margin-top:12px;">保存设置</button></div>
 
 </div>
@@ -37,6 +47,10 @@
 
 layui.use(['form', 'layer', 'jquery'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.$;
+    // 名称/提示来自数据库，统一转义后再拼进 HTML，避免引号破坏属性或注入
+    function esc(v) {
+        return $('<div>').text(v === null || v === undefined ? '' : String(v)).html();
+    }
     function hidePermButtons() {
         if (typeof window.hasPermission !== 'function') return;
         $('[data-permission]').each(function () {
@@ -61,10 +75,19 @@ layui.use(['form', 'layer', 'jquery'], function () {
             html += '<p><label style="margin-right:10px;"><input type="radio" name="ledger_mode" value="' + m.mode + '"' + (m.current ? ' checked' : '') + (m.available ? '' : ' disabled') + '> ' + m.label + '</label><span class="vbank-hint">' + (m.available ? '可用' : '不可用：依赖应用未安装') + '</span></p>';
         });
         $('#modeList').html(html);
-        var fields = '';
+        var fields = '', meta = d.meta || {};
         Object.keys(d.settings).forEach(function (key) {
             if (key === 'ledger_mode') return;
-            fields += '<div class="layui-form-item"><label class="layui-form-label">' + key + '</label><div class="layui-input-block"><input type="text" name="' + key + '" value="' + d.settings[key] + '" class="layui-input" autocomplete="off"></div></div>';
+            var item = meta[key] || {};
+            var label = item.name || key;
+            var tips = item.tips || '';
+            var value = d.settings[key] === null ? '' : d.settings[key];
+            fields += '<div class="layui-form-item">'
+                + '<label class="layui-form-label" title="' + esc(label) + '">' + esc(label) + '</label>'
+                + '<div class="layui-input-block">'
+                + '<input type="text" name="' + esc(key) + '" value="' + esc(value) + '" class="layui-input" autocomplete="off">'
+                + (tips ? '<div class="vbank-field-tip">' + esc(tips) + '</div>' : '')
+                + '</div></div>';
         });
         $('#settingForm').html(fields);
         form.render();

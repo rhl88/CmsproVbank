@@ -1,6 +1,6 @@
 # 虚拟银行 应用文档
 
-> 应用ID：`cmspro.vbank` | 文档版本：1.1.0 | 应用版本：1.1.0 | 依赖：PHP ≥ 8.3、CmsPro ≥ 5.0.0；可选：Points、Finance
+> 应用ID：`cmspro.vbank` | 文档版本：1.1.1 | 应用版本：1.1.1 | 依赖：PHP ≥ 8.3、CmsPro ≥ 5.0.0；可选：Points、Finance
 
 - 官方地址：https://www.cmspro.cn/apps/cmspro.vbank
 - 本应用基于 CMSPRO 运行，请先安装 [CMSPRO](https://www.cmspro.cn/help/2)
@@ -52,7 +52,7 @@
 | 路由组 | 6（三终端页面 + 三终端 API），共 138 条路由 |
 | 权限码 / 配置项 | 12 / 24 |
 | 后台 / 用户中心菜单 | 14 / 7 |
-| 应用级测试 | 16 个文件（含 1 个基类）、137 个用例、1222 个断言，全部通过 |
+| 应用级测试 | 17 个文件（含 1 个基类）、140 个用例、1361 个断言，全部通过 |
 | 框架全量回归 | 341 个用例、1052 个断言，全部通过 |
 | 框架层改动 | 0 |
 
@@ -154,7 +154,8 @@ CmsproVbank/
 - 迁移 `up()` 幂等、字段与表带中文 COMMENT，`ALTER TABLE ... COMMENT` 仅非 SQLite 执行，保证 `:memory:` SQLite 测试可跑。
 - 数据库变更随代码交付 MySQL 升级与回滚脚本；回滚前必须备份。
 - 测试使用项目根目录 `phpunit.xml`，不得用 `phpunit --no-configuration` 绕过配置。
-- 141 个 PHP 文件 `php -l` 全部通过。
+- 142 个 PHP 文件 `php -l` 全部通过。
+- 后台设置页表单名称与提示取自 `config_items.name` / `config_items.tips`（由 manifest 中文 `title` 三向同步），不在前端硬编码 key → 中文映射；数据库缺失时回退配置键本身。
 - 后台 API 由 `EnsureVbankPermission` 按 12 个业务域权限码兜底校验，三组 API 统一挂 `ForceJsonResponse`（`validate()` 失败恒返回 422 JSON）。
 - 机构层新增两张表不改动任何既有业务表；全新安装走基线 SQL，已安装库走 `V1_1_0` 增量迁移与 SQL 脚本，卸载/回滚均可逆。
 - 设置接口只接收 `SettingsService::ALLOWED_KEYS` 白名单；用户端开户只接收身份资料字段，KYC/状态由服务层决定。
@@ -168,3 +169,4 @@ CmsproVbank/
 | 1.0.0 | 2026-11-08 | 初始版本：三终端全覆盖、32 张表、22 个服务、完整银行业务闭环、SQL 脚本与应用级测试 |
 | 1.0.1 | 2026-11-09 | 验收整改：后台 API 强制 JSON 与业务域权限中间件、设置白名单、三终端视图规范与交互整改、批处理改 chunkById、三张表补 status 基础字段（含增量迁移与 SQL 升级/回滚脚本）、补充 17 个回归用例 |
 | 1.1.0 | 2026-11-10 | 新增「开设银行」：银行机构表 / 申请表、官方直开与用户申请审批闭环、机构状态机与所有者资料维护、公开银行名录、3 个后台参数、新权限码与三终端菜单/页面/API、审计与钩子待办、增量迁移与 SQL 升级/回滚脚本、20 个新测试用例 |
+| 1.1.1 | 2026-11-10 | 修复后台「系统设置」表单项显示英文配置键的问题：新增 `SettingsService::meta()` 提供 manifest 中文名称与提示，设置页改为中文 label + 中文说明、加 HTML 转义与窄屏布局；新增 `SettingsLabelTest` 3 例回归 |

@@ -1,7 +1,7 @@
 # 虚拟银行应用 · 使用指南
 
-> 版本：1.1.0 | 更新日期：2026-11-10
-> 应用版本：1.1.0 | 应用 ID：`cmspro.vbank`
+> 版本：1.1.1 | 更新日期：2026-11-10
+> 应用版本：1.1.1 | 应用 ID：`cmspro.vbank`
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 > 本指南帮助开发者与站点管理员安装、配置、运行和验证虚拟银行应用。
@@ -141,6 +141,8 @@ php artisan app:install cmspro.vbank
 
 配置项由 `SettingsService` 优先读 `config_items`，未安装或数据库不可用时回退到 `Config/vbank.php`。升级时只同步配置结构，**绝不覆盖管理员已保存的 value**。
 
+> **表单名称（v1.1.1）**：设置页每一项的中文名称与说明取自 `config_items.name` / `config_items.tips`，来源是 `manifest.json → config_groups.items[].title` / `.tips`，由 `SettingsService::meta()` 一次性提供给前端；不再在页面上显示 `ledger_mode`、`bank_capital` 之类的英文配置键。若 `config_items` 记录缺失，名称会回退为配置键本身，页面仍可正常保存。修改 manifest 中的 `title` 并升级后，设置页名称会自动同步，无需改前端代码。
+
 ### 3.3 开设银行参数（v1.1.0）
 
 三项参数位于「银行基础设置」组，改动即时生效（同一请求内直接改库时需调用 `SettingsService::flush()` 清缓存）：
@@ -168,7 +170,7 @@ php artisan app:install cmspro.vbank
 | `/admin/cmspro/vbank/risks` | 风控事件处置、审计日志 |
 | `/admin/cmspro/vbank/reports` | 资产负债表、损益表、监管指标、报表快照 |
 | `/admin/cmspro/vbank/batches` | 手动触发 6 类批处理、查看执行摘要与失败原因 |
-| `/admin/cmspro/vbank/settings` | 24 项参数、资金底座切换 |
+| `/admin/cmspro/vbank/settings` | 24 项参数（中文名称 + 中文提示）、资金底座切换 |
 | `/admin/cmspro/vbank/banks` | 银行机构名录、官方开设银行、状态变更（筹建/营业中/暂停/注销） |
 | `/admin/cmspro/vbank/bank-applications` | 待审申请列表、审批通过（生成机构）、驳回（必填意见） |
 
@@ -298,9 +300,9 @@ php artisan test app/Apps/CmsproVbank/Tests
 
 - 必须使用项目根目录的 `phpunit.xml`（`DB_CONNECTION=sqlite`、`DB_DATABASE=:memory:`），**不要**使用 `phpunit --no-configuration` 绕过配置。
 - 测试基类 `Tests/Feature/VbankTestCase.php` 通过 `RefreshDatabase` + `Install::install()` 幂等建表，并手动注册应用 `ServiceProvider` 以加载路由与视图。
-- 当前基线：16 个测试文件（含 1 个基类）、137 个用例、1222 个断言，全部通过；其中 `SecurityRegressionTest` 17 例覆盖权限码、强制 JSON、普通 `post()` 非 3xx、四类写接口验证与卸载可逆，`BankInstitutionTest` 20 例覆盖开设银行全闭环。
+- 当前基线：17 个测试文件（含 1 个基类）、140 个用例、1361 个断言，全部通过；其中 `SecurityRegressionTest` 17 例覆盖权限码、强制 JSON、普通 `post()` 非 3xx、四类写接口验证与卸载可逆，`BankInstitutionTest` 20 例覆盖开设银行全闭环，`SettingsLabelTest` 3 例覆盖设置项中文名称、manifest 一致性与缺失兜底。
 - 框架全量回归：`php artisan test` → 341 个用例、1052 个断言，全部通过。
-- 若需全量语法检查：对 `app/Apps/CmsproVbank/` 下所有 PHP 文件执行 `php -l`（当前 141 个文件全部通过）。
+- 若需全量语法检查：对 `app/Apps/CmsproVbank/` 下所有 PHP 文件执行 `php -l`（当前 142 个文件全部通过）。
 
 ---
 
@@ -337,7 +339,7 @@ CmsproVbank/
 ├── Http/Middleware/               # ForceJsonResponse / EnsureVbankPermission
 ├── Migrations/                    # 10 组幂等迁移（8 组建表 + 1 组补列 + 1 组机构层建表）
 ├── Views/                         # 后台 14 + 用户中心 7 + 前台 3 共 24 个 Blade 页面
-├── Tests/                         # Unit + Feature 共 16 个文件、137 个用例
+├── Tests/                         # Unit + Feature 共 17 个文件、140 个用例
 ├── sql/
 │   ├── migrations/V1_0_0__init_bank_schema.sql   # MySQL 全量建表基线（34 张表）
 │   ├── migrations/V1_0_1__add_status_columns.sql # v1.0.1 增量升级脚本
@@ -396,3 +398,4 @@ A：公开名录只展示 `status=2`（营业中）机构；筹建、暂停营�
 | 1.0.0 | 2026-11-08 | 初始版本，交付三终端、全业务模块、SQL 升级/回滚脚本与应用级测试 |
 | 1.0.1 | 2026-11-09 | 验收整改：强制 JSON 与权限中间件、设置/开户参数白名单、三终端视图与交互规范、批处理分批、三表补 `status`、增量迁移与 SQL 升级/回滚脚本、17 个回归用例 |
 | 1.1.0 | 2026-11-10 | 新增开设银行：官方直开 + 用户申请审批闭环、机构状态机与资料维护、公开名录、3 项参数、2.5 节升级步骤、5.4 节业务流程、增量迁移与 SQL 升级/回滚脚本、20 个新测试用例 |
+| 1.1.1 | 2026-11-10 | 修复设置页表单项显示英文配置键：中文名称/提示改由 `SettingsService::meta()` 从 `config_items` 提供，表单加转义与窄屏适配；补充 3.2 节说明与 `SettingsLabelTest` 3 例 |

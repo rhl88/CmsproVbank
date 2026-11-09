@@ -20,7 +20,13 @@ class SettingController extends Controller
 
     public function show(): mixed
     {
-        return $this->attempt(fn () => $this->ok(['settings' => $this->bank->settings()->all(), 'modes' => $this->bank->wallet()->availableModes(), 'mode' => $this->bank->wallet()->mode()]));
+        return $this->attempt(fn () => $this->ok([
+            'settings' => $this->bank->settings()->all(),
+            // 中文名称/提示来自 config_items.name（manifest 同步），供设置页表单 label 使用
+            'meta' => $this->bank->settings()->meta(),
+            'modes' => $this->bank->wallet()->availableModes(),
+            'mode' => $this->bank->wallet()->mode(),
+        ]));
     }
 
     public function save(Request $request): mixed

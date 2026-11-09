@@ -459,7 +459,9 @@ class BankInstitutionTest extends VbankTestCase
         $root = __DIR__ . '/../..';
         $manifest = json_decode((string) file_get_contents($root . '/manifest.json'), true);
 
-        $this->assertSame('1.1.0', $manifest['version']);
+        // 断言语义化版本且不低于 1.1.0，避免每次补丁发布都要改测试
+        $this->assertSame(1, preg_match('/^\d+\.\d+\.\d+$/', $manifest['version']));
+        $this->assertTrue(version_compare($manifest['version'], '1.1.0', '>='));
         $this->assertContains('cmspro.vbank.bank.manage', array_column($manifest['permissions'], 'code'));
 
         $adminPaths = array_column($manifest['menus'][0]['children'], 'path');

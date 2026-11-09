@@ -111,6 +111,41 @@ class SettingsService
     }
 
     /**
+     * 返回全部可配置键的中文展示元信息（名称、控件类型、提示）。
+     *
+     * 名称取自 config_items.name —— 安装时由 manifest.json → config_groups.items[].title
+     * 三向同步写入，因此后台设置页的中文名称与配置声明保持单一数据源，不需要在前端
+     * 再维护一份 key → 中文 的硬编码映射。数据库不可用或记录缺失时回退为配置键本身，
+     * 保证任何状态下设置页都能渲染，不抛 500。
+     *
+     * @return array<string, array{name: string, type: string, tips: string}>
+     */
+    public function meta(): array
+    {
+        try {
+            $items = ConfigItem::where('code', 'like', self::CODE_PREFIX . '%')
+                ->get(['code', 'name', 'type', 'tips'])
+                ->keyBy('code');
+        } catch (\Throwable $e) {
+            $items = collect();
+        }
+
+        $result = [];
+        foreach (self::ALLOWED_KEYS as $key) {
+            $item = $items->get(self::CODE_PREFIX . $key);
+            $name = $item ? trim((string) $item->name) : '';
+
+            $result[$key] = [
+                'name' => $name !== '' ? $name : $key,
+                'type' => $item ? (string) $item->type : 'text',
+                'tips' => $item ? (string) $item->tips : '',
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * 保存参数：只更新 value，不改动配置结构（结构是 manifest.json 的职责）
      */
     public function save(array $values, int $operatorId = 0): array

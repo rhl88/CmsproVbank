@@ -1,7 +1,7 @@
 # CmsPro 虚拟银行应用扩展指南
 
-> 版本：1.1.0 | 更新日期：2026-11-10
-> 适用应用：`CmsproVbank` v1.1.0+（应用 ID `cmspro.vbank`）
+> 版本：1.1.1 | 更新日期：2026-11-10
+> 适用应用：`CmsproVbank` v1.1.1+（应用 ID `cmspro.vbank`）
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 ---
@@ -54,7 +54,7 @@ $bank = app(BankService::class);
 |------|---------|---------|
 | `BankService` | `app(BankService::class)` | 对外统一门面 |
 | `BankInstitutionService` | `$bank->banks()` | 银行机构与开设申请：官方直开、审批、状态机、公开名录（v1.1.0） |
-| `SettingsService` | `$bank->settings()` | 参数读取/保存（单例） |
+| `SettingsService` | `$bank->settings()` | 参数读取/保存（单例）；`meta()` 提供中文名称与提示（v1.1.1） |
 | `WalletService` | `$bank->wallet()` | 资金底座门面（单例） |
 | `LedgerService` | `$bank->ledger()` | 复式总账（单例） |
 | `CustomerService` | `$bank->customers()` | 客户、KYC |
@@ -488,3 +488,4 @@ v1.1.0 的机构层是这一规范的范例：新增 `Migrations/2026_11_10_0000
 | 1.0.0 | 2026-11-08 | 开发团队 | 初始版本：Service 门面、资金底座契约、自定义 Action 钩子、金额工具与扩展约束 |
 | 1.0.1 | 2026-11-09 | 开发团队 | 补充 HTTP 中间件扩展点、权限码分组约定与增量迁移规范 |
 | 1.1.0 | 2026-11-10 | 开发团队 | 补充 `BankInstitutionService` 门面与方法签名、开设银行调用示例、5 个新 Action 钩子、机构层数据模型与常量、新增业务域接线清单、多银行独立账本扩展路径 |
+| 1.1.1 | 2026-11-10 | 开发团队 | 新增 `SettingsService::meta()` 元信息接口约定：新增配置项时必须同时声明 manifest `title` / `tips`，否则设置页回退显示配置键 |

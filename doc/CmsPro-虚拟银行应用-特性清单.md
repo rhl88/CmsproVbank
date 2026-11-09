@@ -1,7 +1,7 @@
 # 虚拟银行应用 · 特性清单
 
-> 版本：1.1.0 | 更新日期：2026-11-10
-> 应用版本：1.1.0 | 应用 ID：`cmspro.vbank`
+> 版本：1.1.1 | 更新日期：2026-11-10
+> 应用版本：1.1.1 | 应用 ID：`cmspro.vbank`
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 > 本文档系统整理 CmsPro v5 应用开发框架的应用特性，并逐项标注本应用中的对应实现位置，作为应用开发、验收与二次开发的官方参考。
@@ -204,6 +204,7 @@ flowchart TD
 | 29 | 三向同步 | manifest 有/DB 无则写入；有/有则只同步结构并**保留用户 value**；manifest 无/DB 有则删除残留 | `Install::seedDefaultConfigs()` |
 | 30 | 读取优先级 | `config_items.value` > `Config/vbank.php` 默认值；数据库不可用时自动回退 | `SettingsService::get()` |
 | 31 | 写入约束 | 只更新 `value`，白名单外键直接忽略，并写审计日志 | `SettingsService::save()` |
+| 31a | 中文表单名称（v1.1.1） | 设置页 label 与提示取自 `config_items.name` / `.tips`（manifest 中文 title 同步），由 `SettingsService::meta()` 一次查询提供；记录缺失回退配置键 | `SettingsService::meta()`、`SettingController::show()`、`Views/Admin/settings/index.blade.php` |
 
 24 个配置项：`ledger_mode`、`points_type_id`、`currency_type_id`、`base_currency`、`interest_day_base`、`bank_capital`、`insurance_limit`、`single_limit`、`daily_limit`、`aml_threshold`、`allow_negative_rate`、`batch_enabled`、`bank_apply_enabled`、`bank_min_capital`、`bank_max_per_user`、`demand_annual_rate`、`time_3m_rate`、`time_6m_rate`、`time_12m_rate`、`loan_annual_rate`、`penalty_annual_rate`、`transfer_fee_rate`、`card_annual_fee`、`credit_apr`。
 
@@ -325,12 +326,12 @@ v1.1.0 新增 3 项开设银行参数：`bank_apply_enabled`（是否开放用�
 | 项目 | 结果 |
 |------|------|
 | 测试命令 | `php artisan test app/Apps/CmsproVbank/Tests`（使用项目 `phpunit.xml` 的 sqlite `:memory:`） |
-| 测试规模 | 16 个测试文件（含 1 个基类）、137 个用例、1222 个断言，全部通过 |
+| 测试规模 | 17 个测试文件（含 1 个基类）、140 个用例、1361 个断言，全部通过 |
 | 框架全量回归 | `php artisan test`：341 个用例、1052 个断言，全部通过 |
 | 回归重点 | `SecurityRegressionTest` 17 例：F61/F62 普通表单写接口非 3xx、F50 权限码与 manifest 比对、S8 白名单与 manifest 配置组比对、F52 四类验证、F41 卸载可逆、增量迁移幂等 |
-| 新增覆盖 | `BankInstitutionTest` 20 例：官方直开、用户申请、准入规则、撤销、审批通过/驳回、状态机、归属隔离、权限兜底、公开名录、页面渲染、钩子待办、SQL 交付物、普通 `post()` 422 |
+| 新增覆盖 | `BankInstitutionTest` 20 例：官方直开、用户申请、准入规则、撤销、审批通过/驳回、状态机、归属隔离、权限兜底、公开名录、页面渲染、钩子待办、SQL 交付物、普通 `post()` 422；`SettingsLabelTest` 3 例：设置项中文名称、manifest 一致性、缺失兜底与视图回归 |
 | 覆盖范围 | 安装/种子/幂等、金额与银行家舍入、复式总账与冲正、开户存取与风控、提款队列、计息、定期、转账、资金底座、批处理、报表、三终端路由与鉴权、银行卡/信贷/理财/外汇/票据、银行机构与开设审批 |
-| PHP 语法 | 141 个 PHP 文件 `php -l` 全部通过 |
+| PHP 语法 | 142 个 PHP 文件 `php -l` 全部通过 |
 | 框架改动 | 0（全部改动位于 `app/Apps/CmsproVbank/`） |
 
 ---

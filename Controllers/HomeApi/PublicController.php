@@ -27,4 +27,14 @@ class PublicController extends Controller
         return $this->attempt(fn () => $this->ok(['customers' => \App\Apps\CmsproVbank\Models\Customer::count(), 'accounts' => \App\Apps\CmsproVbank\Models\Account::count(), 'rate' => $this->bank->interest()->rateFor(gmdate('Y-m-d'))]));
     }
 
+    /**
+     * 公开银行机构名录：仅营业中机构，仅品牌字段，不含所有者/联系人/审批信息。
+     */
+    public function banks(Request $request): mixed
+    {
+        $params = $request->only(['keyword', 'per_page']);
+
+        return $this->attempt(fn () => $this->ok($this->bank->banks()->publicBanks($params)));
+    }
+
 }

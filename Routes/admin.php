@@ -8,6 +8,7 @@
  */
 
 use App\Apps\CmsproVbank\Controllers\Admin\AccountController;
+use App\Apps\CmsproVbank\Controllers\Admin\BankController;
 use App\Apps\CmsproVbank\Controllers\Admin\BatchController;
 use App\Apps\CmsproVbank\Controllers\Admin\CardController;
 use App\Apps\CmsproVbank\Controllers\Admin\CustomerController;
@@ -32,3 +33,5 @@ Route::get('/risks', [RiskController::class, 'index'])->name('risks');
 Route::get('/reports', [ReportController::class, 'index'])->name('reports');
 Route::get('/batches', [BatchController::class, 'index'])->name('batches');
 Route::get('/settings', [SettingController::class, 'index'])->name('settings');
+Route::get('/banks', [BankController::class, 'index'])->name('banks');
+Route::get('/bank-applications', [BankController::class, 'applicationsPage'])->name('bank-applications');

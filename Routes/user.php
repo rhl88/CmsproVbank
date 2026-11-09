@@ -8,6 +8,7 @@
  */
 
 use App\Apps\CmsproVbank\Controllers\User\AccountController;
+use App\Apps\CmsproVbank\Controllers\User\BankController;
 use App\Apps\CmsproVbank\Controllers\User\CardController;
 use App\Apps\CmsproVbank\Controllers\User\LoanController;
 use App\Apps\CmsproVbank\Controllers\User\MarketController;
@@ -21,3 +22,4 @@ Route::get('/transactions', [TransactionController::class, 'index'])->name('tran
 Route::get('/cards', [CardController::class, 'index'])->name('cards');
 Route::get('/loans', [LoanController::class, 'index'])->name('loans');
 Route::get('/markets', [MarketController::class, 'index'])->name('markets');
+Route::get('/banks', [BankController::class, 'index'])->name('banks');

@@ -27,6 +27,7 @@ class RouteTest extends VbankTestCase
             'GET api/cmspro/vbank/rates',
             'GET api/cmspro/vbank/products',
             'GET api/cmspro/vbank/summary',
+            'GET api/cmspro/vbank/banks',
             // 用户中心端
             'GET user/cmspro/vbank/overview',
             'GET user/cmspro/vbank/accounts',
@@ -34,7 +35,9 @@ class RouteTest extends VbankTestCase
             'GET user/cmspro/vbank/cards',
             'GET user/cmspro/vbank/loans',
             'GET user/cmspro/vbank/markets',
+            'GET user/cmspro/vbank/banks',
             'GET api/user/cmspro/vbank/accounts',
+            'GET api/user/cmspro/vbank/banks/overview',
             'POST api/user/cmspro/vbank/deposit',
             // 后台管理端
             'GET admin/cmspro/vbank/dashboard',
@@ -49,7 +52,11 @@ class RouteTest extends VbankTestCase
             'GET admin/cmspro/vbank/reports',
             'GET admin/cmspro/vbank/batches',
             'GET admin/cmspro/vbank/settings',
+            'GET admin/cmspro/vbank/banks',
+            'GET admin/cmspro/vbank/bank-applications',
             'GET api/admin/cmspro/vbank/dashboard',
+            'GET api/admin/cmspro/vbank/banks',
+            'GET api/admin/cmspro/vbank/bank-applications',
             'GET api/admin/cmspro/vbank/settings',
             'GET api/admin/cmspro/vbank/wallet-modes',
             'GET api/admin/cmspro/vbank/reports/balance-sheet',
@@ -109,6 +116,8 @@ class RouteTest extends VbankTestCase
             '/admin/cmspro/vbank/reports',
             '/admin/cmspro/vbank/batches',
             '/admin/cmspro/vbank/settings',
+            '/admin/cmspro/vbank/banks',
+            '/admin/cmspro/vbank/bank-applications',
         ] as $path) {
             $this->get($path)->assertOk();
         }
@@ -136,6 +145,7 @@ class RouteTest extends VbankTestCase
             '/user/cmspro/vbank/cards',
             '/user/cmspro/vbank/loans',
             '/user/cmspro/vbank/markets',
+            '/user/cmspro/vbank/banks',
         ] as $path) {
             $this->get($path)->assertOk();
         }

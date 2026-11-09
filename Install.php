@@ -8,6 +8,7 @@ use App\Apps\CmsproVbank\Models\ExchangeRate;
 use App\Apps\CmsproVbank\Models\InterestRate;
 use App\Apps\CmsproVbank\Models\LoanProduct;
 use App\Apps\CmsproVbank\Models\WealthProduct;
+use App\Apps\CmsproVbank\Services\BankInstitutionService;
 use App\Apps\CmsproVbank\Services\LedgerService;
 use App\Apps\CmsproVbank\Services\SettingsService;
 use App\Models\ConfigGroup;
@@ -35,7 +36,8 @@ class Install
      *
      * 安装包升级走 extractTo() 解压覆盖、只覆盖不删除，历史版本若删除或重命名过文件，
      * 必须在此登记，否则残留文件被 autoload 命中会引发难以排查的异常。
-     * v1.0.1 仅新增文件（中间件、增量迁移、SQL 脚本），无废弃项，故为空数组；
+     * v1.0.1（中间件、增量迁移、SQL 脚本）与 v1.1.0（机构表、服务、控制器、视图、测试）
+     * 均只新增文件，无删除或重命名，故为空数组；
      * 运行时数据目录（storage/、public/uploads/）禁止列入本清单。
      */
     private const DEPRECATED_FILES = [];
@@ -204,12 +206,13 @@ class Install
     }
 
     /**
-     * 种子数据：会计科目、币种与牌价、存贷款产品、理财产品、当日基准利率、实收资本
-     * 全部使用 firstOrCreate / updateOrCreate，保证重复安装与升级幂等。
+     * 种子数据：内置官方银行机构、会计科目、币种与牌价、存贷款产品、理财产品、
+     * 当日基准利率、实收资本。全部使用 firstOrCreate / updateOrCreate，保证重复安装与升级幂等。
      */
     protected function seedDefaults(): void
     {
         $settings = app(SettingsService::class);
+        app(BankInstitutionService::class)->ensureOfficialBank();
         $ledger = app(LedgerService::class);
         $ledger->ensureAccounts();
         $ledger->capitalize($settings->intVal('bank_capital'));

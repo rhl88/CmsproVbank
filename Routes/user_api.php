@@ -8,6 +8,7 @@
  */
 
 use App\Apps\CmsproVbank\Controllers\User\AccountController;
+use App\Apps\CmsproVbank\Controllers\User\BankController;
 use App\Apps\CmsproVbank\Controllers\User\CardController;
 use App\Apps\CmsproVbank\Controllers\User\LoanController;
 use App\Apps\CmsproVbank\Controllers\User\MarketController;
@@ -55,3 +56,10 @@ Route::get('/fx-orders', [MarketController::class, 'fxOrders'])->name('fx-orders
 Route::post('/fx-orders', [MarketController::class, 'fxOrder'])->name('fx-orders.store');
 Route::get('/instruments', [MarketController::class, 'instruments'])->name('instruments.list');
 Route::post('/instruments', [MarketController::class, 'storeInstrument'])->name('instruments.store');
+
+// 开设银行：申请、撤销、本人机构资料维护
+Route::get('/banks/overview', [BankController::class, 'overview'])->name('banks.overview');
+Route::get('/banks', [BankController::class, 'list'])->name('banks.list');
+Route::put('/banks/{id}', [BankController::class, 'update'])->whereNumber('id')->name('banks.update');
+Route::post('/bank-applications', [BankController::class, 'store'])->name('bank-applications.store');
+Route::post('/bank-applications/{id}/cancel', [BankController::class, 'cancel'])->whereNumber('id')->name('bank-applications.cancel');

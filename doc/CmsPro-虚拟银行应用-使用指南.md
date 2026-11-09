@@ -1,7 +1,7 @@
 # 虚拟银行应用 · 使用指南
 
-> 版本：1.0.1 | 更新日期：2026-11-09
-> 应用版本：1.0.1 | 应用 ID：`cmspro.vbank`
+> 版本：1.1.0 | 更新日期：2026-11-10
+> 应用版本：1.1.0 | 应用 ID：`cmspro.vbank`
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 > 本指南帮助开发者与站点管理员安装、配置、运行和验证虚拟银行应用。
@@ -29,9 +29,9 @@
 
 1. 进入「后台 → 应用管理 → 应用市场」，搜索「虚拟银行」或直接安装 `cmspro.vbank` 应用包。
 2. 点击安装，系统会自动调用 `Install::install()`：
-   - 执行 `Migrations/` 下 9 组幂等迁移（8 组建表 + 1 组增量补列），创建 32 张 `app_cmspro_vbank_*` 表；
-   - 按 `manifest.json` 同步 2 个配置组、21 个配置项；
-   - 写入会计科目、币种牌价、存贷款/理财产品种子数据；
+   - 执行 `Migrations/` 下 10 组幂等迁移（8 组建表 + 1 组增量补列 + 1 组机构层建表），创建 34 张 `app_cmspro_vbank_*` 表；
+   - 按 `manifest.json` 同步 2 个配置组、24 个配置项；
+   - 写入会计科目、币种牌价、存贷款/理财产品种子数据，并幂等生成 `OFFICIAL` 内置官方银行；
    - 注入银行实收资本（默认 `100000000000` 分，即 10 亿元仿真资本）。
 3. 安装完成后在应用列表确认状态为「已启用」。
 
@@ -48,14 +48,15 @@ php artisan app:install cmspro.vbank
 
 | 检查项 | 期望结果 | 核对方式 |
 |--------|---------|---------|
-| 业务表 | 32 张 `app_cmspro_vbank_*` 表存在 | 数据库表清单 |
+| 业务表 | 34 张 `app_cmspro_vbank_*` 表存在（含 `banks`、`bank_applications`） | 数据库表清单 |
+| 官方银行 | `app_cmspro_vbank_banks` 有 `bank_code='OFFICIAL'`、`status=2` 的记录 | 后台「银行机构」列表 |
 | 会计科目 | `app_cmspro_vbank_ledger_accounts` 有 12 条 | SQL 查询 |
 | 实收资本 | `3001` 科目余额等于 `bank_capital`，且与 `1001` 库存现金相等 | 后台「财务报表 → 资产负债表」 |
 | 币种 | 5 条，CNY 为 `is_base=1` | 后台「财富与外汇 → 币种」 |
 | 产品 | 存款 5 / 贷款 3 / 理财 2 条 | 后台对应列表页 |
 | 当日利率 | `app_cmspro_vbank_interest_rates` 有当日记录 | 前台「利率汇率」页 |
-| 后台菜单 | 「虚拟银行」父菜单 + 12 个子菜单 | 后台侧边栏 |
-| 用户中心菜单 | 「我的银行」父菜单 + 6 个子菜单 | 用户中心侧边栏 |
+| 后台菜单 | 「虚拟银行」父菜单 + 14 个子菜单（含银行机构、开设审批） | 后台侧边栏 |
+| 用户中心菜单 | 「我的银行」父菜单 + 7 个子菜单（含开设银行） | 用户中心侧边栏 |
 | 前台路由 | 3 个公开页面可匿名访问 | 浏览器访问 |
 
 > 若需要以 SQL 方式预建表（如 CI 环境），可执行 `sql/migrations/V1_0_0__init_bank_schema.sql`；全量回滚脚本为 `sql/rollback/R1_0_0__drop_bank_schema.sql`，**执行回滚前必须先备份**。
@@ -80,6 +81,26 @@ php artisan app:install cmspro.vbank
 5. 升级不覆盖管理员已保存的配置 `value`；配置结构按 `manifest.json` 三向同步。
 
 > 全新安装无需执行 v1.0.1 增量脚本：`V1_0_0__init_bank_schema.sql` 与 8 组建表迁移已直接建出 `status` 列。
+
+### 2.5 从 v1.0.1 升级到 v1.1.0
+
+本次升级为**新增机构层两张表 + 新功能代码**，不修改任何既有业务表、不迁移存量数据：
+
+1. 备份数据库（`mysqldump` 至少覆盖全部 `app_cmspro_vbank_*` 表）与应用目录。
+2. 通过后台「应用管理 → 虚拟银行 → 升级」触发 `Install::upgrade('1.0.1', '1.1.0')`：安装器按 `DEPRECATED_FILES`（本版为空）清理废弃文件 → 执行 `Migrations/2026_11_10_000001_create_app_cmspro_vbank_bank_institution_tables.php` → 配置三向同步（保留管理员已设 value）→ 幂等种子生成 `OFFICIAL` 官方银行。
+3. 升级后核对：
+
+   ```sql
+   SELECT TABLE_NAME FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME IN ('app_cmspro_vbank_banks', 'app_cmspro_vbank_bank_applications');
+   SELECT bank_code, status FROM app_cmspro_vbank_banks WHERE bank_code = 'OFFICIAL';
+   ```
+
+4. 若不便走安装器，可在**已备份且确认表不存在**的前提下手工执行 `sql/migrations/V1_1_0__add_bank_institution_tables.sql`；回退用 `sql/rollback/R1_1_0__drop_bank_institution_tables.sql`（会永久删除全部机构与申请数据，不可恢复）。
+5. 全新安装无需增量脚本：`V1_0_0__init_bank_schema.sql` 基线已同步包含这两张表。
+
+> 升级后旧数据不受影响：原有客户、账户、总账、报表全部继续使用统一账本；新机构仅增加「准入 / 归属 / 品牌 / 生命周期」维度。
 
 ---
 
@@ -114,8 +135,19 @@ php artisan app:install cmspro.vbank
 | `batch_enabled` | `1` | 关闭后后台手动触发日切/月结会被拒绝 |
 | `transfer_fee_rate` | `1.00` | 跨行转账手续费率（‰） |
 | `credit_apr` | `18.25` | 信用卡透支年利率（%） |
+| `bank_apply_enabled` | `1` | 是否开放用户申请开设银行；关闭后用户端只能查看已有申请，不影响管理员官方直开 |
+| `bank_min_capital` | `100000000` | 最低申报注册资本（分），默认 100 万元 |
+| `bank_max_per_user` | `3` | 同一用户可拥有的未注销银行机构数上限 |
 
 配置项由 `SettingsService` 优先读 `config_items`，未安装或数据库不可用时回退到 `Config/vbank.php`。升级时只同步配置结构，**绝不覆盖管理员已保存的 value**。
+
+### 3.3 开设银行参数（v1.1.0）
+
+三项参数位于「银行基础设置」组，改动即时生效（同一请求内直接改库时需调用 `SettingsService::flush()` 清缓存）：
+
+- 关闭 `bank_apply_enabled` 后，用户中心的申请表单仍可打开，但提交会返回「当前未开放用户申请开设银行」；后台官方直开不受影响。
+- `bank_min_capital` 只约束**用户申请**；管理员官方直开的注册资本由管理员自行核定。
+- `bank_max_per_user` 统计未注销（`status != 4`）的机构数；此外系统恒定限制同一用户只能有**一条待审申请**。
 
 ---
 
@@ -136,7 +168,9 @@ php artisan app:install cmspro.vbank
 | `/admin/cmspro/vbank/risks` | 风控事件处置、审计日志 |
 | `/admin/cmspro/vbank/reports` | 资产负债表、损益表、监管指标、报表快照 |
 | `/admin/cmspro/vbank/batches` | 手动触发 6 类批处理、查看执行摘要与失败原因 |
-| `/admin/cmspro/vbank/settings` | 21 项参数、资金底座切换 |
+| `/admin/cmspro/vbank/settings` | 24 项参数、资金底座切换 |
+| `/admin/cmspro/vbank/banks` | 银行机构名录、官方开设银行、状态变更（筹建/营业中/暂停/注销） |
+| `/admin/cmspro/vbank/bank-applications` | 待审申请列表、审批通过（生成机构）、驳回（必填意见） |
 
 ### 4.2 用户中心端
 
@@ -148,14 +182,15 @@ php artisan app:install cmspro.vbank
 | `/user/cmspro/vbank/cards` | 申请卡片、消费、账单还款、分期 |
 | `/user/cmspro/vbank/loans` | 贷款申请、还款计划、还款 |
 | `/user/cmspro/vbank/markets` | 理财申购/赎回、汇率查询、外汇委托、票据申请 |
+| `/user/cmspro/vbank/banks` | 我的银行、我的申请、提交/撤销开设申请、维护本人机构资料 |
 
-> 用户端所有查询在控制器内强制以当前登录用户的 `customer_id` 过滤；直接传入他人 `customer_id` 或 `account_id` 会被覆盖或拒绝。
+> 用户端账户类查询在控制器内强制以当前登录用户的 `customer_id` 过滤；机构类查询与写操作以会话 `user_id` 为准，并在 `BankInstitutionService::updateProfile()` / `cancel()` 中再次校验归属。直接传入他人 ID 会被覆盖或拒绝。
 
 ### 4.3 前台展示端
 
 | 页面 URL | 内容 |
 |----------|------|
-| `/cmspro/vbank` | 银行概览、业务介绍、公开数据摘要 |
+| `/cmspro/vbank` | 银行概览、业务介绍、公开数据摘要、营业中的银行机构名录 |
 | `/cmspro/vbank/rates` | 历史活期基准利率与外汇牌价 |
 | `/cmspro/vbank/products` | 在售存款、贷款、理财产品 |
 
@@ -166,6 +201,7 @@ php artisan app:install cmspro.vbank
 | GET | `/api/cmspro/vbank/rates` | 最近 30 条利率 + 有效汇率牌价 |
 | GET | `/api/cmspro/vbank/products` | 在售存款/贷款/理财产品 |
 | GET | `/api/cmspro/vbank/summary` | 客户数、账户数、当日活期利率 |
+| GET | `/api/cmspro/vbank/banks` | 营业中银行机构名单（代码、名称、类型、注册资本、简介、开业日期）与总数，支持 `keyword` / `per_page` |
 
 统一响应格式：`{"code":0,"message":"success","data":{...},"timestamp":...}`；业务异常为 `code=40001`，未预期异常为 `code=50001`。公开接口带 `throttle:60,1` 限流，且不返回任何客户明细。
 
@@ -227,6 +263,30 @@ sequenceDiagram
 
 每次执行在 `app_cmspro_vbank_batch_runs` 留痕：执行编号、类型、账务日、开始/结束时间、状态（1 运行中 / 2 成功 / 3 失败）、执行摘要 JSON 或失败原因，并写入审计日志。
 
+### 5.4 开设银行（v1.1.0）
+
+```mermaid
+flowchart LR
+    A["管理员官方直开"] --> C["银行机构 banks<br/>bank_type=1 / source=1 / owner=0"]
+    B["用户提交申请<br/>bank_applications status=1"] --> D{"后台审批"}
+    D -->|通过| E["事务内生成机构<br/>bank_type=2 / source=2 / owner=申请人"]
+    D -->|驳回| F["status=3 + 审批意见"]
+    B -->|申请人撤销| G["status=4"]
+    E --> H["回写 application.bank_id / status=2"]
+    C --> I["公开名录仅展示 status=2"]
+    E --> I
+```
+
+操作顺序与规则：
+
+1. **官方直开**：后台「银行机构 → 官方开设银行」，填写机构代码（3~16 位大写字母/数字、以字母开头）、银行全称（2~50 字符且全局唯一）、注册资本等，提交后立即生成机构，状态可直接设为「营业中」。
+2. **用户申请**：用户中心「开设银行」填写同样资料并补负责人与联系电话，注册资本不得低于 `bank_min_capital`；提交后状态为「待审」。同一用户只能有一条待审申请。
+3. **后台审批**：管理员在「开设审批」点击表格行选中申请，再点「审批通过」或「驳回」。通过时事务内二次校验代码/名称唯一性、生成机构并回写 `bank_id`；驳回必须填写意见。已处理的申请不可重复审批，申请人也能在审批前自行撤销。
+4. **生命周期与资料**：管理员可把机构改为筹建 / 营业中 / 暂停营业 / 已注销（注销为终态）；机构所有者只能在用户中心维护简称、简介、标识、联系人与备注，**不能**改代码、全称、注册资本、状态或归属。
+5. **展示**：仅「营业中」机构出现在前台银行机构名录；后台通知中心与仪表盘会显示待审申请数量。
+
+> 所有关键动作写入 `app_cmspro_vbank_audit_logs`（`module='bank'`），并触发 `cmspro.vbank.bank.*` 自定义 Action 钩子供其他应用扩展。所有机构共用同一套总账与资金底座，注册资本只是准入登记信息。
+
 ---
 
 ## 六、测试与验证
@@ -238,8 +298,9 @@ php artisan test app/Apps/CmsproVbank/Tests
 
 - 必须使用项目根目录的 `phpunit.xml`（`DB_CONNECTION=sqlite`、`DB_DATABASE=:memory:`），**不要**使用 `phpunit --no-configuration` 绕过配置。
 - 测试基类 `Tests/Feature/VbankTestCase.php` 通过 `RefreshDatabase` + `Install::install()` 幂等建表，并手动注册应用 `ServiceProvider` 以加载路由与视图。
-- 当前基线：14 个测试文件、117 个用例、977 个断言，全部通过；其中 `SecurityRegressionTest` 17 例覆盖权限码、强制 JSON、普通 `post()` 非 3xx、四类写接口验证与卸载可逆。
-- 若需全量语法检查：对 `app/Apps/CmsproVbank/` 下所有 PHP 文件执行 `php -l`（当前 127 个文件全部通过）。
+- 当前基线：16 个测试文件（含 1 个基类）、137 个用例、1222 个断言，全部通过；其中 `SecurityRegressionTest` 17 例覆盖权限码、强制 JSON、普通 `post()` 非 3xx、四类写接口验证与卸载可逆，`BankInstitutionTest` 20 例覆盖开设银行全闭环。
+- 框架全量回归：`php artisan test` → 341 个用例、1052 个断言，全部通过。
+- 若需全量语法检查：对 `app/Apps/CmsproVbank/` 下所有 PHP 文件执行 `php -l`（当前 141 个文件全部通过）。
 
 ---
 
@@ -249,7 +310,7 @@ php artisan test app/Apps/CmsproVbank/Tests
 
 | 检查项 | 期望结果 |
 |--------|---------|
-| 业务表 | 32 张 `app_cmspro_vbank_*` 表全部删除（逆序 `dropIfExists`） |
+| 业务表 | 34 张 `app_cmspro_vbank_*` 表全部删除（含机构层两张表，逆序 `dropIfExists`） |
 | 配置项 | `config_items` 中 `app_cmspro_vbank_%` 全部清除 |
 | 配置组 | `config_groups` 中 `app_id='cmspro.vbank'` 全部清除 |
 | 菜单 | 后台/用户中心/前台菜单项全部移除 |
@@ -270,18 +331,20 @@ CmsproVbank/
 ├── Hooks.php                      # 系统 Filter / Action 注册
 ├── Config/vbank.php               # 默认参数兜底（apps.cmspro.vbank）
 ├── Routes/                        # admin / admin_api / user / user_api / home / home_api
-├── Controllers/                   # Controller 基类 + Admin/User/Home/HomeApi 共 20 个控制器
-├── Services/                      # 22 个服务类 + Contracts/ + Drivers/
-├── Models/                        # 32 个 Eloquent 模型
+├── Controllers/                   # Controller 基类 + Admin/User/Home/HomeApi 共 22 个控制器
+├── Services/                      # 23 个服务类 + Contracts/ + Drivers/（含 BankInstitutionService）
+├── Models/                        # 34 个 Eloquent 模型（含 Bank / BankApplication）
 ├── Http/Middleware/               # ForceJsonResponse / EnsureVbankPermission
-├── Migrations/                    # 9 组幂等迁移（8 组建表 + 1 组增量补列）
-├── Views/                         # 后台 12 + 用户中心 6 + 前台 3 共 21 个 Blade 页面
-├── Tests/                         # Unit + Feature 共 14 个测试文件、117 个用例
+├── Migrations/                    # 10 组幂等迁移（8 组建表 + 1 组补列 + 1 组机构层建表）
+├── Views/                         # 后台 14 + 用户中心 7 + 前台 3 共 24 个 Blade 页面
+├── Tests/                         # Unit + Feature 共 16 个文件、137 个用例
 ├── sql/
-│   ├── migrations/V1_0_0__init_bank_schema.sql   # MySQL 建表脚本
+│   ├── migrations/V1_0_0__init_bank_schema.sql   # MySQL 全量建表基线（34 张表）
 │   ├── migrations/V1_0_1__add_status_columns.sql # v1.0.1 增量升级脚本
+│   ├── migrations/V1_1_0__add_bank_institution_tables.sql # v1.1.0 增量升级脚本
 │   ├── rollback/R1_0_0__drop_bank_schema.sql    # 全量回滚脚本
-│   └── rollback/R1_0_1__drop_status_columns.sql # v1.0.1 增量回滚脚本
+│   ├── rollback/R1_0_1__drop_status_columns.sql # v1.0.1 增量回滚脚本
+│   └── rollback/R1_1_0__drop_bank_institution_tables.sql # v1.1.0 增量回滚脚本
 ├── doc/                           # 三类应用文档
 ├── Assets/                        # 静态资源预留
 └── Console/                       # 命令预留
@@ -315,6 +378,15 @@ A：**不可以**。`disposeInsuranceFund()` 检测到任一 `disposed=1` 的记
 **Q：测试报「SQLITE 不支持 ALTER TABLE COMMENT」？**
 A：迁移已对非 SQLite 驱动做条件判断；若仍报错，请确认没有绕过 `Install::install()` 手工执行迁移，且使用的是项目根目录的 `phpunit.xml`。
 
+**Q：用户提交开设申请时提示「已有待审的开设申请」？**
+A：系统限定同一用户同时只能有一条待审申请。请先在「用户中心 → 开设银行 → 我的开设申请」撤销，或等待管理员审批。机构数量达到 `bank_max_per_user` 时同样不能再申请。
+
+**Q：审批通过后，新银行的存款、利率、总账是独立的吗？**
+A：**不是**。v1.1.0 的机构层只负责准入、归属、状态与品牌，所有机构共用同一套复式总账、资金底座、利率与报表；注册资本仅为登记信息，不进入总账。若需要按银行隔离账本与资金池，需按《扩展指南》「已知边界」做二次开发。
+
+**Q：为什么前台名录看不到某家银行？**
+A：公开名录只展示 `status=2`（营业中）机构；筹建、暂停营业、已注销机构不会展示，也不会返回联系人、所有者或审批信息。
+
 ---
 
 ## 十、版本历史
@@ -323,3 +395,4 @@ A：迁移已对非 SQLite 驱动做条件判断；若仍报错，请确认没�
 |------|------|------|
 | 1.0.0 | 2026-11-08 | 初始版本，交付三终端、全业务模块、SQL 升级/回滚脚本与应用级测试 |
 | 1.0.1 | 2026-11-09 | 验收整改：强制 JSON 与权限中间件、设置/开户参数白名单、三终端视图与交互规范、批处理分批、三表补 `status`、增量迁移与 SQL 升级/回滚脚本、17 个回归用例 |
+| 1.1.0 | 2026-11-10 | 新增开设银行：官方直开 + 用户申请审批闭环、机构状态机与资料维护、公开名录、3 项参数、2.5 节升级步骤、5.4 节业务流程、增量迁移与 SQL 升级/回滚脚本、20 个新测试用例 |

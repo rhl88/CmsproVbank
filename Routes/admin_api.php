@@ -9,6 +9,7 @@
  */
 
 use App\Apps\CmsproVbank\Controllers\Admin\AccountController;
+use App\Apps\CmsproVbank\Controllers\Admin\BankController;
 use App\Apps\CmsproVbank\Controllers\Admin\BatchController;
 use App\Apps\CmsproVbank\Controllers\Admin\CardController;
 use App\Apps\CmsproVbank\Controllers\Admin\CustomerController;
@@ -131,4 +132,16 @@ Route::middleware(EnsureVbankPermission::class . ':cmspro.vbank.setting.manage')
     Route::get('/settings', [SettingController::class, 'show'])->name('settings.show');
     Route::post('/settings', [SettingController::class, 'save'])->name('settings.save');
     Route::get('/wallet-modes', [SettingController::class, 'walletModes'])->name('settings.wallet-modes');
+});
+
+// 十二、银行机构与开设审批（官方直开 / 用户申请 / 后台审批）
+Route::middleware(EnsureVbankPermission::class . ':cmspro.vbank.bank.manage')->group(function () {
+    Route::get('/bank-stats', [BankController::class, 'stats'])->name('bank-stats');
+    Route::get('/banks', [BankController::class, 'list'])->name('banks.list');
+    Route::post('/banks', [BankController::class, 'store'])->name('banks.store');
+    Route::get('/banks/{id}', [BankController::class, 'show'])->whereNumber('id')->name('banks.show');
+    Route::put('/banks/{id}/status', [BankController::class, 'updateStatus'])->whereNumber('id')->name('banks.status');
+    Route::get('/bank-applications', [BankController::class, 'applications'])->name('bank-applications.list');
+    Route::post('/bank-applications/{id}/approve', [BankController::class, 'approve'])->whereNumber('id')->name('bank-applications.approve');
+    Route::post('/bank-applications/{id}/reject', [BankController::class, 'reject'])->whereNumber('id')->name('bank-applications.reject');
 });

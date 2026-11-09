@@ -90,6 +90,14 @@ class BankService
     }
 
     /**
+     * 银行机构与开设申请（官方直开 / 用户申请 / 后台审批 / 公开名录）
+     */
+    public function banks(): BankInstitutionService
+    {
+        return app(BankInstitutionService::class);
+    }
+
+    /**
      * 快捷：查询某用户在银行的活期余额（分）
      */
     public function demandBalance(int $userId): int

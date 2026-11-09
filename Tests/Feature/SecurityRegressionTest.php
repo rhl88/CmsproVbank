@@ -188,7 +188,22 @@ class SecurityRegressionTest extends VbankTestCase
     public function test_settings_endpoint_drops_keys_outside_whitelist(): void
     {
         $this->actingAdmin();
-        $this->assertCount(21, SettingsService::ALLOWED_KEYS);
+        // v1.1.0 新增 3 项开设银行参数，白名单与 manifest 配置项必须严格一一对应
+        $this->assertCount(24, SettingsService::ALLOWED_KEYS);
+        $manifest = json_decode(
+            (string) file_get_contents(__DIR__ . '/../../manifest.json'),
+            true
+        );
+        $declared = [];
+        foreach ($manifest['config_groups'] ?? [] as $group) {
+            foreach ($group['items'] ?? [] as $item) {
+                $declared[] = $item['name'];
+            }
+        }
+        sort($declared);
+        $allowed = SettingsService::ALLOWED_KEYS;
+        sort($allowed);
+        $this->assertSame($declared, $allowed, '设置白名单必须与 manifest 配置组完全一致');
 
         $this->postJson('/api/admin/cmspro/vbank/settings', [
             'evil_key' => 'injected',
@@ -437,8 +452,9 @@ class SecurityRegressionTest extends VbankTestCase
                 ['POST', $prefix . '/wealth/subscribe', ['account_id' => 1, 'product_id' => 1, 'amount' => 100], ['account_id', 'product_id', 'amount']],
                 ['POST', $prefix . '/wealth/redeem', ['holding_id' => 1], ['holding_id']],
                 ['POST', $prefix . '/fx-orders', ['account_id' => 1, 'from_currency' => 'CNY', 'to_currency' => 'USD', 'amount' => 100], ['account_id', 'from_currency', 'to_currency', 'amount']],
-                ['POST', $prefix . '/instruments', ['amount' => 100, 'instrument_type' => 1, 'drawer' => 'A', 'payee' => 'B'], ['amount', 'instrument_type', 'drawer', 'payee']],
-            ];
+            ['POST', $prefix . '/instruments', ['amount' => 100, 'instrument_type' => 1, 'drawer' => 'A', 'payee' => 'B'], ['amount', 'instrument_type', 'drawer', 'payee']],
+            ['POST', $prefix . '/bank-applications', ['bank_code' => 'TESTBANK', 'bank_name' => '测试银行', 'capital' => 100000000, 'contact_name' => '张三', 'contact_phone' => '13800000000'], ['bank_code', 'bank_name', 'capital', 'contact_name', 'contact_phone']],
+        ];
         }
 
         $prefix = '/api/admin/cmspro/vbank';
@@ -470,6 +486,9 @@ class SecurityRegressionTest extends VbankTestCase
             ['PUT', $prefix . '/instruments/1', ['status' => 3], ['status']],
             ['POST', $prefix . '/risk-events/1/handle', ['status' => 2], ['status']],
             ['POST', $prefix . '/batches', ['run_type' => 1], ['run_type']],
+            ['POST', $prefix . '/banks', ['bank_code' => 'TESTBANK', 'bank_name' => '测试银行', 'capital' => 100000000], ['bank_code', 'bank_name', 'capital']],
+            ['PUT', $prefix . '/banks/1/status', ['status' => 2], ['status']],
+            ['POST', $prefix . '/bank-applications/1/reject', ['remark' => '资料不完整'], ['remark']],
         ];
     }
 }

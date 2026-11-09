@@ -1,7 +1,7 @@
 # 虚拟银行应用 · 特性清单
 
-> 版本：1.0.1 | 更新日期：2026-11-09
-> 应用版本：1.0.1 | 应用 ID：`cmspro.vbank`
+> 版本：1.1.0 | 更新日期：2026-11-10
+> 应用版本：1.1.0 | 应用 ID：`cmspro.vbank`
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 > 本文档系统整理 CmsPro v5 应用开发框架的应用特性，并逐项标注本应用中的对应实现位置，作为应用开发、验收与二次开发的官方参考。
@@ -14,7 +14,7 @@
 |---|------|------|---------|
 | 1 | 目录隔离 | 应用代码统一存放在 `app/Apps/CmsproVbank/`，框架层零改动 | `app/Apps/CmsproVbank/` |
 | 2 | 命名空间隔离 | 命名空间为 `App\Apps\CmsproVbank`，由 `app_id_to_class_name('cmspro.vbank') = CmsproVbank` 推导 | 全部 `.php` 文件 |
-| 3 | 数据库隔离 | 32 张业务表统一以 `app_cmspro_vbank_` 为前缀 | `Migrations/*.php`、`Models/*.php` |
+| 3 | 数据库隔离 | 34 张业务表统一以 `app_cmspro_vbank_` 为前缀（含 v1.1.0 新增的银行机构表与开设申请表） | `Migrations/*.php`、`Models/*.php` |
 | 4 | 视图隔离 | 视图命名空间 `cmspro.vbank::`，控制器统一用 `page()` 渲染 | `ServiceProvider::loadViews()`、`Views/` |
 | 5 | 配置隔离 | 配置键 `apps.cmspro.vbank`，数据库配置项 code 前缀 `app_cmspro_vbank_` | `Config/vbank.php`、`manifest.json` |
 | 6 | manifest.json | 应用元数据唯一声明源（菜单、配置组、权限、路由、依赖） | `manifest.json` |
@@ -27,12 +27,12 @@
 ```mermaid
 flowchart TD
     A["三终端<br/>后台 admin / 用户中心 user / 前台 home"] --> B["路由层 Routes/*.php<br/>6 组前缀"]
-    B --> C["控制器层 Controllers/*<br/>20 个控制器 / 121 个方法"]
+    B --> C["控制器层 Controllers/*<br/>22 个控制器 / 139 个方法"]
     C --> D["服务门面 BankService"]
-    D --> E["领域服务层 Services/*<br/>22 个服务类"]
+    D --> E["领域服务层 Services/*<br/>23 个服务类（含 BankInstitutionService）"]
     E --> F["复式总账内核 LedgerService"]
     E --> G["资金底座 WalletService<br/>internal / points / finance"]
-    F --> H["数据层 Models/*<br/>32 张 app_cmspro_vbank_ 表"]
+    F --> H["数据层 Models/*<br/>34 张 app_cmspro_vbank_ 表"]
     G --> H
     G -.可选依赖.-> I["Points 积分钱包 / Finance 多币种账户"]
     E --> J["风控 RiskService / 审计 AuditLog"]
@@ -57,19 +57,19 @@ flowchart TD
 
 | # | 特性 | 说明 | 实现位置 |
 |---|------|------|---------|
-| 10 | 后台管理端（admin） | 中间件 `['web','auth:admin','permission:admin']`，12 个页面 | `Routes/admin.php`、`Views/Admin/` |
-| 11 | 后台数据接口 | 中间件 `['web','auth:admin','ForceJsonResponse','EnsureVbankPermission']`，67 个接口按 11 个业务域分组鉴权 | `Routes/admin_api.php`、`Http/Middleware/`、`Controllers/Admin/` |
-| 12 | 用户中心端（user） | 中间件 `['web','auth:web']`，6 个页面，数据按当前用户隔离 | `Routes/user.php`、`Controllers/User/` |
-| 13 | 用户中心数据接口 | 中间件 `['web','auth:web','ForceJsonResponse']`，控制器内强制写入 `customer_id` | `Routes/user_api.php` |
+| 10 | 后台管理端（admin） | 中间件 `['web','auth:admin','permission:admin']`，14 个页面 | `Routes/admin.php`、`Views/Admin/` |
+| 11 | 后台数据接口 | 中间件 `['web','auth:admin','ForceJsonResponse','EnsureVbankPermission']`，75 个接口按 12 个业务域分组鉴权 | `Routes/admin_api.php`、`Http/Middleware/`、`Controllers/Admin/` |
+| 12 | 用户中心端（user） | 中间件 `['web','auth:web']`，7 个页面，数据按当前用户隔离 | `Routes/user.php`、`Controllers/User/` |
+| 13 | 用户中心数据接口 | 中间件 `['web','auth:web','ForceJsonResponse']`，35 个接口；账户类强制 `customer_id`，机构类强制 `user_id` | `Routes/user_api.php` |
 | 14 | 前台展示端（home） | 中间件 `['web']`，游客可访问，3 个页面 | `Routes/home.php`、`Views/Home/` |
-| 15 | 前台公开 API | 中间件 `['web','throttle:60,1','ForceJsonResponse']`，仅返回公开信息 | `Routes/home_api.php`、`Controllers/HomeApi/PublicController.php` |
+| 15 | 前台公开 API | 中间件 `['web','throttle:60,1','ForceJsonResponse']`，4 个接口，仅返回公开信息 | `Routes/home_api.php`、`Controllers/HomeApi/PublicController.php` |
 
 三终端页面清单：
 
 | 终端 | 页面 URL | 视图文件 |
 |------|----------|---------|
-| 后台 | `/admin/cmspro/vbank/dashboard` 等 12 个 | `Views/Admin/{dashboard,customers,accounts,deposits,transactions,cards,loans,markets,risks,reports,batches,settings}/index.blade.php` |
-| 用户中心 | `/user/cmspro/vbank/overview` 等 6 个 | `Views/User/{overview,accounts,transactions,cards,loans,markets}/index.blade.php` |
+| 后台 | `/admin/cmspro/vbank/dashboard` 等 14 个 | `Views/Admin/{dashboard,customers,accounts,deposits,transactions,cards,loans,markets,risks,reports,batches,settings}/index.blade.php` + `Views/Admin/banks/{index,applications}.blade.php` |
+| 用户中心 | `/user/cmspro/vbank/overview` 等 7 个 | `Views/User/{overview,accounts,transactions,cards,loans,markets}/index.blade.php` + `Views/User/banks/index.blade.php` |
 | 前台 | `/cmspro/vbank`、`/rates`、`/products` | `Views/Home/{index,rates,products}.blade.php` |
 
 ---
@@ -90,17 +90,17 @@ flowchart TD
 - 路由命名统一 `cmspro.vbank.{terminal}.{name}`，由 `ServiceProvider::registerRoutes()` 的 `->name()` 前缀统一生成。
 - 带 `{id}` 的路由均加 `->whereNumber('id')` 约束。
 - 后台页面路由使用 `permission:admin` 做终端级鉴权。
-- 后台 API 由 `EnsureVbankPermission:<权限码>` 中间件按 11 个业务域分组兜底校验（`AdminUser::hasPermission()`，超管直通，拒绝返回 40101 / HTTP 403）；前端 `data-permission` + `hidePermButtons()` 只控制按钮显隐，不替代后端校验。
+- 后台 API 由 `EnsureVbankPermission:<权限码>` 中间件按 12 个业务域分组兜底校验（`AdminUser::hasPermission()`，超管直通，拒绝返回 40101 / HTTP 403）；前端 `data-permission` + `hidePermButtons()` 只控制按钮显隐，不替代后端校验。
 - 三组数据接口统一挂载 `ForceJsonResponse`，在路由执行前补 `Accept: application/json`，保证 `$request->validate()` 失败恒返回 422 JSON，避免 `fetch()` 拿到 302 HTML。
-- `SettingController::save()` 仅接收 `SettingsService::ALLOWED_KEYS` 白名单内的配置键，不使用 `$request->all()`。
-- 公开接口只返回利率、汇率、产品与客户/账户计数，不返回任何客户明细。
-- 用户端接口一律以 `Controller::customerId()` 覆盖请求中的 `customer_id`，避免越权查询。
+- `SettingController::save()` 仅接收 `SettingsService::ALLOWED_KEYS` 白名单内的配置键，不使用 `$request->all()`；`BankController`（后台/用户端）同样使用 `$request->only()` 白名单。
+- 公开接口只返回利率、汇率、产品、客户/账户计数与**营业中银行机构的品牌字段**（不含所有者、联系人、审批信息），不返回任何客户明细。
+- 用户端账户类接口一律以 `Controller::customerId()` 覆盖请求中的 `customer_id`；机构类接口以 `Controller::userId()` 为准，服务层再做所有者校验，避免越权。
 
 ---
 
 ## 四、数据层
 
-### 4.1 数据表（32 张，按业务域分组）
+### 4.1 数据表（34 张，按业务域分组）
 
 | 业务域 | 表（`app_cmspro_vbank_` 前缀） | 迁移文件 |
 |--------|-------------------------------|---------|
@@ -112,6 +112,7 @@ flowchart TD
 | 财富/外汇/票据 | `wealth_products`、`wealth_holdings`、`wealth_orders`、`fx_orders`、`trade_instruments` | `..._000006_..._market_tables.php` |
 | 风控/清算 | `risk_events`、`audit_logs`、`clearing_batches` | `..._000007_..._risk_tables.php` |
 | 批处理/报表 | `batch_runs`、`report_snapshots` | `..._000008_..._batch_tables.php` |
+| 银行机构（v1.1.0） | `banks`、`bank_applications` | `2026_11_10_000001_..._bank_institution_tables.php` |
 
 迁移特性：
 
@@ -119,21 +120,23 @@ flowchart TD
 - 所有字段与表均带中文 `COMMENT`；`ALTER TABLE ... COMMENT` 仅在非 SQLite 驱动下执行，保证应用级测试可在 `:memory:` SQLite 下跑通。
 - `create_time` / `update_time` 统一命名；业务日期使用 `business_date` / `accrual_date` 等独立字段。
 - 安装脚本会把已执行的迁移名写入框架 `migrations` 表，避免 `php artisan migrate` 重复执行。
+- v1.1.0 机构层两张表为**纯新增**，不修改任何既有业务表；`down()` 逆序删除，卸载可逆性由 `test_uninstall_is_reversible_on_in_memory_database` 与 `test_uninstall_drops_institution_tables` 双重回归保证。
 
 ### 4.2 模型
 
-- 32 个 Eloquent 模型与 32 张表一一对应，位于 `Models/`。
+- 34 个 Eloquent 模型与 34 张表一一对应，位于 `Models/`（新增 `Bank`、`BankApplication`）。
 - 全部继承 `App\Models\BaseModel`，声明 `CREATED_AT = 'create_time'`、`UPDATED_AT = 'update_time'`。
 - `$casts` 中 `create_time` / `update_time` 统一 `datetime:Y-m-d H:i:s`。
 - 金额字段 cast 为 `integer`，利率/份额字段 cast 为 `float`，日期字段 cast 为 `date:Y-m-d`。
 
-### 4.3 服务层（22 个类）
+### 4.3 服务层（23 个类）
 
 | 类别 | 服务 | 职责 |
 |------|------|------|
 | 门面 | `BankService` | 对外统一入口，其他应用只需依赖此类 |
 | 工具 | `Money`、`BankException` | 金额/舍入/单号、统一业务异常 |
 | 基础设施 | `SettingsService`、`WalletService`、`LedgerService` | 参数、资金底座、复式总账 |
+| 银行机构（v1.1.0） | `BankInstitutionService` | 官方直开、用户申请、审批通过/驳回、撤销、状态机、所有者资料、公开名录、待审统计 |
 | 客户与风控 | `CustomerService`、`RiskService` | KYC/冻结/黑名单、限额/AML/审计 |
 | 存款与计息 | `AccountService`、`InterestService` | 钱包⇄活期、定期、逐日计提、月末结息 |
 | 支付与银行卡 | `TransferService`、`CardService` | 行内/跨行转账、冲正、借记卡、信用卡账单与分期 |
@@ -164,10 +167,12 @@ flowchart TD
 
 | 文件 | 用途 |
 |------|------|
-| `sql/migrations/V1_0_0__init_bank_schema.sql` | MySQL 可执行建表脚本，`CREATE TABLE IF NOT EXISTS` + 中文 COMMENT |
+| `sql/migrations/V1_0_0__init_bank_schema.sql` | MySQL 全量建表基线（已同步至 v1.1.0，34 张表），`CREATE TABLE IF NOT EXISTS` + 中文 COMMENT |
 | `sql/migrations/V1_0_1__add_status_columns.sql` | v1.0.1 增量升级：为三张流水表补 `status` 列与索引 |
+| `sql/migrations/V1_1_0__add_bank_institution_tables.sql` | v1.1.0 增量升级：新建 `banks` 与 `bank_applications` 两张表 |
 | `sql/rollback/R1_0_1__drop_status_columns.sql` | v1.0.1 增量回滚：移除上述列与索引，执行前必须备份 |
-| `sql/rollback/R1_0_0__drop_bank_schema.sql` | 逆序 `DROP TABLE IF EXISTS` 全量回滚脚本，执行前必须备份 |
+| `sql/rollback/R1_1_0__drop_bank_institution_tables.sql` | v1.1.0 增量回滚：删除两张机构层表，执行前必须备份 |
+| `sql/rollback/R1_0_0__drop_bank_schema.sql` | 逆序 `DROP TABLE IF EXISTS` 全量回滚脚本（34 张表），执行前必须备份 |
 
 ---
 
@@ -175,11 +180,16 @@ flowchart TD
 
 | # | 类型 | 钩子名 | 本应用角色 | 实现位置 |
 |---|------|--------|-----------|---------|
-| 22 | 系统 Filter | `dashboard.stats` | 监听，注入 `vbank_accounts` / `vbank_pending_risk` / `vbank_queued_withdrawals` | `Hooks::filterDashboardStats()` |
-| 23 | 系统 Filter | `admin.notifications.todos` | 监听，注入风控待办与提款队列待办 | `Hooks::filterTodos()` |
+| 22 | 系统 Filter | `dashboard.stats` | 监听，注入 `vbank_accounts` / `vbank_banks` / `vbank_pending_bank_applications` / `vbank_pending_risk` / `vbank_queued_withdrawals` | `Hooks::filterDashboardStats()` |
+| 23 | 系统 Filter | `admin.notifications.todos` | 监听，注入待审开设银行申请、风控待办与提款队列待办 | `Hooks::filterTodos()` |
 | 24 | 系统 Action | `app.installed` | 监听，保留安装后扩展点 | `Hooks::onAppInstalled()` |
 | 25 | 自定义 Action | `cmspro.vbank.deposit.created` | 触发，用户端存入成功后广播交易对象 | `Controllers/User/AccountController.php` |
 | 26 | 自定义 Action | `cmspro.vbank.transfer.created` | 触发，用户端/后台转账成功后广播转账对象 | `Controllers/User/TransactionController.php`、`Controllers/Admin/TransactionController.php` |
+| 26a | 自定义 Action | `cmspro.vbank.bank.created` | 触发，后台官方直开银行成功后广播机构对象 | `Controllers/Admin/BankController.php` |
+| 26b | 自定义 Action | `cmspro.vbank.bank.application.submitted` | 触发，用户提交开设申请后广播申请对象 | `Controllers/User/BankController.php` |
+| 26c | 自定义 Action | `cmspro.vbank.bank.application.cancelled` | 触发，用户撤销待审申请后广播申请对象 | `Controllers/User/BankController.php` |
+| 26d | 自定义 Action | `cmspro.vbank.bank.application.approved` | 触发，后台审批通过后广播新生成的机构对象 | `Controllers/Admin/BankController.php` |
+| 26e | 自定义 Action | `cmspro.vbank.bank.application.rejected` | 触发，后台驳回申请后广播申请对象 | `Controllers/Admin/BankController.php` |
 
 所有 `registerFilter` / `registerAction` 均传入第 4 个参数 `cmspro.vbank`，保证应用禁用或卸载时可被批量摘除。控制器通过 `Controller::hook()` 触发 Action，钩子异常被吞掉，不影响主业务。
 
@@ -190,12 +200,14 @@ flowchart TD
 | # | 特性 | 说明 | 实现位置 |
 |---|------|------|---------|
 | 27 | 默认配置兜底 | `Config/vbank.php` 通过 `mergeConfigFrom()` 合并到 `apps.cmspro.vbank` | `ServiceProvider::register()` |
-| 28 | 配置组 | `basic`（基础参数）与 `rates`（利率费率）两组，共 21 项 | `manifest.json → config_groups` |
+| 28 | 配置组 | `basic`（基础参数，15 项）与 `rates`（利率费率，9 项）两组，共 24 项 | `manifest.json → config_groups` |
 | 29 | 三向同步 | manifest 有/DB 无则写入；有/有则只同步结构并**保留用户 value**；manifest 无/DB 有则删除残留 | `Install::seedDefaultConfigs()` |
 | 30 | 读取优先级 | `config_items.value` > `Config/vbank.php` 默认值；数据库不可用时自动回退 | `SettingsService::get()` |
 | 31 | 写入约束 | 只更新 `value`，白名单外键直接忽略，并写审计日志 | `SettingsService::save()` |
 
-21 个配置项：`ledger_mode`、`points_type_id`、`currency_type_id`、`base_currency`、`interest_day_base`、`bank_capital`、`insurance_limit`、`single_limit`、`daily_limit`、`aml_threshold`、`allow_negative_rate`、`batch_enabled`、`demand_annual_rate`、`time_3m_rate`、`time_6m_rate`、`time_12m_rate`、`loan_annual_rate`、`penalty_annual_rate`、`transfer_fee_rate`、`card_annual_fee`、`credit_apr`。
+24 个配置项：`ledger_mode`、`points_type_id`、`currency_type_id`、`base_currency`、`interest_day_base`、`bank_capital`、`insurance_limit`、`single_limit`、`daily_limit`、`aml_threshold`、`allow_negative_rate`、`batch_enabled`、`bank_apply_enabled`、`bank_min_capital`、`bank_max_per_user`、`demand_annual_rate`、`time_3m_rate`、`time_6m_rate`、`time_12m_rate`、`loan_annual_rate`、`penalty_annual_rate`、`transfer_fee_rate`、`card_annual_fee`、`credit_apr`。
+
+v1.1.0 新增 3 项开设银行参数：`bank_apply_enabled`（是否开放用户申请，默认 1）、`bank_min_capital`（最低申报注册资本，默认 100000000 分 = 100 万元）、`bank_max_per_user`（每人可拥有的未注销机构数，默认 3）。三者与 `SettingsService::ALLOWED_KEYS`、`Config/vbank.php`、manifest 严格一一对应，并由 `test_settings_endpoint_drops_keys_outside_whitelist` 比对回归。
 
 ### 6.1 资金底座可切换
 
@@ -211,7 +223,7 @@ flowchart TD
 
 ## 七、权限系统
 
-`manifest.json → permissions` 声明 11 个权限：
+`manifest.json → permissions` 声明 12 个权限：
 
 | 权限码 | 名称 |
 |--------|------|
@@ -226,10 +238,11 @@ flowchart TD
 | `cmspro.vbank.report.view` | 财务报表查看 |
 | `cmspro.vbank.batch.run` | 日终批处理执行 |
 | `cmspro.vbank.setting.manage` | 银行参数设置 |
+| `cmspro.vbank.bank.manage` | 银行机构与开设审批管理（v1.1.0 新增） |
 
-- 后台页面由 `permission:admin` 统一鉴权；后台 API 由上表 11 个权限码经 `EnsureVbankPermission` 中间件兜底校验。
+- 后台页面由 `permission:admin` 统一鉴权；后台 API 由上表 12 个权限码经 `EnsureVbankPermission` 中间件兜底校验。
 - 后台视图在 `</style>` 之后引入 `@include('admin.partials.permission-script')`，工具栏按钮带 `data-permission`，由 `hidePermButtons()` 控制显隐；危险操作追加 `layer.confirm` 二次确认。
-- 待办注入使用的 `permission_code` 与上表 code 一致（`cmspro.vbank.risk.manage`、`cmspro.vbank.batch.run`）。
+- 待办注入使用的 `permission_code` 与上表 code 一致（`cmspro.vbank.risk.manage`、`cmspro.vbank.batch.run`、`cmspro.vbank.bank.manage`）。
 - 用户中心不依赖后台权限码，改为按 `user_id → customer_id → account_id` 强制归属校验。
 
 ---
@@ -253,6 +266,7 @@ flowchart TD
 种子数据（全部 `firstOrCreate` / `updateOrCreate`，重复执行幂等）：
 
 - 12 个会计科目 + 一次性实收资本注入（`capitalize()` 有余额则跳过）。
+- v1.1.0 起幂等生成 `OFFICIAL` 内置官方银行机构（`BankInstitutionService::ensureOfficialBank()`），保证全新安装与升级都有一家营业中的机构。
 - 5 个币种（CNY 本位币、USD、EUR、HKD、JPY）与 CNY/USD、USD/CNY 当日牌价。
 - 5 个存款产品、3 个贷款产品、2 个理财产品、当日基准利率。
 
@@ -275,8 +289,8 @@ flowchart TD
 
 | 声明 | 内容 | 实现位置 |
 |------|------|---------|
-| `menus` | 后台父菜单「虚拟银行」+ 12 个子菜单（总览、客户、账户、存款与利率、交易结算、银行卡、信贷、财富与外汇、风控审计、财务报表、日终批处理、系统设置） | `manifest.json → menus` |
-| `user_menus` | 用户中心父菜单「我的银行」+ 6 个子菜单 | `manifest.json → user_menus` |
+| `menus` | 后台父菜单「虚拟银行」+ 14 个子菜单（原 12 项 + 银行机构、开设审批） | `manifest.json → menus` |
+| `user_menus` | 用户中心父菜单「我的银行」+ 7 个子菜单（原 6 项 + 开设银行） | `manifest.json → user_menus` |
 | `home_menus` | 银行首页、利率汇率、产品一览 | `manifest.json → home_menus` |
 | `home_routes` | `/cmspro/vbank`、`/cmspro/vbank/rates`、`/cmspro/vbank/products`，与 `Routes/home.php` 完全一致 | `manifest.json → home_routes` |
 | `dependencies` | `app_ids: []`；`optional_app_ids: ["points","finance"]` | `manifest.json → dependencies` |
@@ -300,6 +314,9 @@ flowchart TD
 | 风控合规 | 单笔/单日限额、AML 大额事件、审计日志 | `RiskService` |
 | 财务报表 | 资产负债表、损益表、监管指标、快照 | `ReportService` |
 | 日终批处理 | 日切、月结、年结、清退、提款队列补付、存款保障基金一次性处置 | `BatchService` |
+| 银行机构与开设（v1.1.0） | 官方直开、用户申请、后台审批/驳回、撤销、状态机、所有者资料维护、公开名录、待审待办 | `BankInstitutionService`、`Controllers/{Admin,User}/BankController.php` |
+
+**机构层边界**：所有机构共用同一套复式总账与资金底座；机构注册资本是准入登记信息，不进入总账；客户与账户仍按 `user_id → customer_id` 归属，未按 `bank_id` 分账。如需独立资金池/独立科目余额，扩展路径见《扩展指南》「已知边界」。
 
 ---
 
@@ -308,10 +325,12 @@ flowchart TD
 | 项目 | 结果 |
 |------|------|
 | 测试命令 | `php artisan test app/Apps/CmsproVbank/Tests`（使用项目 `phpunit.xml` 的 sqlite `:memory:`） |
-| 测试规模 | 14 个测试文件、117 个用例、977 个断言，全部通过 |
-| 回归重点 | `SecurityRegressionTest` 17 例：F61/F62 普通表单写接口非 3xx、F50 权限码与 manifest 比对、S8 白名单、F52 四类验证、F41 卸载可逆、增量迁移幂等 |
-| 覆盖范围 | 安装/种子/幂等、金额与银行家舍入、复式总账与冲正、开户存取与风控、提款队列、计息、定期、转账、资金底座、批处理、报表、三终端路由与鉴权、银行卡/信贷/理财/外汇/票据 |
-| PHP 语法 | 131 个 PHP 文件 `php -l` 全部通过 |
+| 测试规模 | 16 个测试文件（含 1 个基类）、137 个用例、1222 个断言，全部通过 |
+| 框架全量回归 | `php artisan test`：341 个用例、1052 个断言，全部通过 |
+| 回归重点 | `SecurityRegressionTest` 17 例：F61/F62 普通表单写接口非 3xx、F50 权限码与 manifest 比对、S8 白名单与 manifest 配置组比对、F52 四类验证、F41 卸载可逆、增量迁移幂等 |
+| 新增覆盖 | `BankInstitutionTest` 20 例：官方直开、用户申请、准入规则、撤销、审批通过/驳回、状态机、归属隔离、权限兜底、公开名录、页面渲染、钩子待办、SQL 交付物、普通 `post()` 422 |
+| 覆盖范围 | 安装/种子/幂等、金额与银行家舍入、复式总账与冲正、开户存取与风控、提款队列、计息、定期、转账、资金底座、批处理、报表、三终端路由与鉴权、银行卡/信贷/理财/外汇/票据、银行机构与开设审批 |
+| PHP 语法 | 141 个 PHP 文件 `php -l` 全部通过 |
 | 框架改动 | 0（全部改动位于 `app/Apps/CmsproVbank/`） |
 
 ---
@@ -322,3 +341,4 @@ flowchart TD
 |------|------|------|
 | 1.0.0 | 2026-11-08 | 初始版本：三终端全覆盖、32 张表、22 个服务、完整银行业务闭环与应用级测试 |
 | 1.0.1 | 2026-11-09 | 验收整改：后台 API 强制 JSON 与业务域权限中间件、设置白名单、三终端视图规范与交互整改、批处理改 chunkById、三张表补 status 基础字段（含增量迁移与 SQL 升级/回滚脚本）、补充 17 个回归用例 |
+| 1.1.0 | 2026-11-10 | 新增「开设银行」：2 张机构层表与模型、官方直开 + 用户申请审批闭环、机构状态机与所有者资料、公开银行名录、3 个后台参数、新权限码与三终端菜单/页面/API、审计与钩子待办、增量迁移与 SQL 升级/回滚脚本、20 个新测试用例 |

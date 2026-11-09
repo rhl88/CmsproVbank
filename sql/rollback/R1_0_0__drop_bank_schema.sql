@@ -1,7 +1,10 @@
--- 虚拟银行 v1.0.0 回滚方案：逆序删除全部应用表（不可逆，执行前须备份）
+-- 虚拟银行 全量回滚方案：逆序删除全部应用表（不可逆，执行前须备份）
 -- 前置检查：确认当前连接为专用测试库或已备份；应用卸载时应优先走迁移 down()。
+-- 基线随版本同步：截至 v1.1.0 共 34 张表；仅回退 v1.1.0 请用 R1_1_0 脚本。
 SET NAMES utf8mb4;
 
+DROP TABLE IF EXISTS `app_cmspro_vbank_bank_applications`;
+DROP TABLE IF EXISTS `app_cmspro_vbank_banks`;
 DROP TABLE IF EXISTS `app_cmspro_vbank_report_snapshots`;
 DROP TABLE IF EXISTS `app_cmspro_vbank_batch_runs`;
 DROP TABLE IF EXISTS `app_cmspro_vbank_clearing_batches`;

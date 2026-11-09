@@ -1,8 +1,8 @@
 {
     "id": "cmspro.vbank",
     "name": "虚拟银行",
-    "description": "完整仿真银行系统：账户存款、复式总账、计息、支付结算、银行卡、信贷、理财外汇、票据清算、风控合规、日终批处理与财务报表，支持后台切换资金底座。",
-    "version": "1.0.1",
+    "description": "完整仿真银行系统：账户存款、复式总账、计息、支付结算、银行卡、信贷、理财外汇、票据清算、风控合规、日终批处理与财务报表；支持后台切换资金底座、官方直开银行与用户申请开设银行后台审批。",
+    "version": "1.1.0",
     "author": "CmsPro",
     "author_url": "https://www.cmspro.cn",
     "icon": "fa fa-university",
@@ -113,6 +113,20 @@
                     "path": "/admin/cmspro/vbank/settings",
                     "code": "admin_cmspro_vbank_settings",
                     "order": 12
+                },
+                {
+                    "title": "银行机构",
+                    "icon": "fa fa-university",
+                    "path": "/admin/cmspro/vbank/banks",
+                    "code": "admin_cmspro_vbank_banks",
+                    "order": 13
+                },
+                {
+                    "title": "开设审批",
+                    "icon": "fa fa-check-square-o",
+                    "path": "/admin/cmspro/vbank/bank-applications",
+                    "code": "admin_cmspro_vbank_bank_applications",
+                    "order": 14
                 }
             ]
         }
@@ -165,6 +179,13 @@
                     "path": "/user/cmspro/vbank/markets",
                     "code": "user_cmspro_vbank_markets",
                     "order": 6
+                },
+                {
+                    "title": "开设银行",
+                    "icon": "fa fa-university",
+                    "path": "/user/cmspro/vbank/banks",
+                    "code": "user_cmspro_vbank_banks",
+                    "order": 7
                 }
             ]
         }
@@ -296,6 +317,27 @@
                     "type": "switch",
                     "value": "1",
                     "tips": "关闭后后台手动触发日切与月结将被拒绝"
+                },
+                {
+                    "name": "bank_apply_enabled",
+                    "title": "开放用户申请开设银行",
+                    "type": "switch",
+                    "value": "1",
+                    "tips": "关闭后用户中心仅可查看已有申请，不能提交新申请；不影响管理员官方直开"
+                },
+                {
+                    "name": "bank_min_capital",
+                    "title": "最低申报注册资本（分）",
+                    "type": "number",
+                    "value": "100000000",
+                    "tips": "用户申请开设银行时的注册资本下限，100000000 分 = 100 万元"
+                },
+                {
+                    "name": "bank_max_per_user",
+                    "title": "每人可开设银行数",
+                    "type": "number",
+                    "value": "3",
+                    "tips": "同一前台用户最多可拥有的未注销银行机构数，同时仅允许一条待审申请"
                 }
             ]
         },
@@ -413,6 +455,10 @@
         {
             "code": "cmspro.vbank.setting.manage",
             "name": "银行参数设置"
+        },
+        {
+            "code": "cmspro.vbank.bank.manage",
+            "name": "银行机构与开设审批管理"
         }
     ],
     "runtime_files": []

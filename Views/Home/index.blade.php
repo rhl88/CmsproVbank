@@ -69,7 +69,7 @@
 <body>
 <a class="vbank-skip" href="#main-content">跳转到主要内容</a>
 <header><div class="wrap"><span class="brand">虚拟银行</span><nav aria-label="站点导航">
-    <a href="/cmspro/vbank" aria-current="page">首页</a><a href="/cmspro/vbank/rates">利率汇率</a><a href="/cmspro/vbank/products">产品一览</a>
+    <a href="/cmspro/vbank" aria-current="page">首页</a><a href="/cmspro/vbank/rates">利率汇率</a><a href="/cmspro/vbank/products">产品一览</a><a href="/user/cmspro/vbank/banks">申请开设银行</a>
 </nav></div></header>
 <main class="wrap" id="main-content">
 
@@ -84,6 +84,13 @@
     </div>
     <div class="card"><h2>今日概览</h2>
         <div id="summary" role="status" aria-live="polite">
+            <div class="vbank-skeleton vbank-skeleton-line" aria-hidden="true"></div>
+            <div class="vbank-skeleton vbank-skeleton-line vbank-skeleton-short" aria-hidden="true"></div>
+        </div>
+    </div>
+    <div class="card"><h2>银行机构名录</h2>
+        <p class="muted">管理员可官方开设银行，用户也可在用户中心申请开设、经后台审批后挂牌营业。以下仅展示营业中的机构。</p>
+        <div id="bankList" role="status" aria-live="polite">
             <div class="vbank-skeleton vbank-skeleton-line" aria-hidden="true"></div>
             <div class="vbank-skeleton vbank-skeleton-line vbank-skeleton-short" aria-hidden="true"></div>
         </div>
@@ -129,6 +136,28 @@ vbankFetch('/api/cmspro/vbank/summary', function (d) {
     document.getElementById('summary').textContent = '客户 ' + d.customers + ' 位 · 账户 ' + d.accounts + ' 个 · 当前活期年利率 ' + d.rate + '%';
 }, function () {
     document.getElementById('summary').textContent = '数据暂不可用';
+});
+
+vbankFetch('/api/cmspro/vbank/banks', function (d) {
+    var list = (d.items && d.items.data) || [];
+    var target = document.getElementById('bankList');
+    if (!list.length) { target.textContent = '暂无营业中的银行机构'; return; }
+    var html = '<div class="vbank-table-wrap"><table><caption class="vbank-sr-only">营业中的银行机构</caption>' +
+        '<thead><tr><th>银行</th><th>机构代码</th><th>类型</th><th>注册资本（元）</th><th>开业日期</th></tr></thead><tbody>';
+    list.forEach(function (b) {
+        var name = document.createElement('div');
+        name.textContent = b.name || '';
+        var code = document.createElement('div');
+        code.textContent = b.bank_code || '';
+        var intro = document.createElement('div');
+        intro.textContent = b.intro || '';
+        html += '<tr><td>' + name.innerHTML + (b.intro ? '<div class="muted">' + intro.innerHTML + '</div>' : '') +
+            '</td><td>' + code.innerHTML + '</td><td>' + (Number(b.bank_type) === 1 ? '官方银行' : '用户开设') +
+            '</td><td>' + (Number(b.capital || 0) / 100).toFixed(2) + '</td><td>' + (b.open_date || '—') + '</td></tr>';
+    });
+    target.innerHTML = html + '</tbody></table></div><p class="muted">共 ' + (d.operating || list.length) + ' 家营业中机构。</p>';
+}, function () {
+    document.getElementById('bankList').textContent = '银行机构名录暂不可用';
 });
 
 </script>

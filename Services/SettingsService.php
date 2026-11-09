@@ -35,6 +35,9 @@ class SettingsService
         'aml_threshold',
         'allow_negative_rate',
         'batch_enabled',
+        'bank_apply_enabled',
+        'bank_min_capital',
+        'bank_max_per_user',
         'demand_annual_rate',
         'time_3m_rate',
         'time_6m_rate',
@@ -64,6 +67,14 @@ class SettingsService
         }
 
         return $this->cache[$key] = $value;
+    }
+
+    /**
+     * 清空请求内缓存（同一请求内直接改库后需主动调用，测试与批处理使用）
+     */
+    public function flush(): void
+    {
+        $this->cache = [];
     }
 
     public function intVal(string $key): int

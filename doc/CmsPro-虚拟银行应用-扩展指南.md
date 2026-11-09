@@ -1,7 +1,7 @@
 # CmsPro 虚拟银行应用扩展指南
 
-> 版本：1.0.1 | 更新日期：2026-11-09
-> 适用应用：`CmsproVbank` v1.0.1+（应用 ID `cmspro.vbank`）
+> 版本：1.1.0 | 更新日期：2026-11-10
+> 适用应用：`CmsproVbank` v1.1.0+（应用 ID `cmspro.vbank`）
 > 官方文档：https://www.cmspro.cn/apps/cmspro.vbank
 
 ---
@@ -53,6 +53,7 @@ $bank = app(BankService::class);
 | 服务 | 获取方式 | 主要职责 |
 |------|---------|---------|
 | `BankService` | `app(BankService::class)` | 对外统一门面 |
+| `BankInstitutionService` | `$bank->banks()` | 银行机构与开设申请：官方直开、审批、状态机、公开名录（v1.1.0） |
 | `SettingsService` | `$bank->settings()` | 参数读取/保存（单例） |
 | `WalletService` | `$bank->wallet()` | 资金底座门面（单例） |
 | `LedgerService` | `$bank->ledger()` | 复式总账（单例） |
@@ -82,6 +83,7 @@ $bank = app(BankService::class);
 | `transfers()` | `transfers(): TransferService` | 结算服务 |
 | `cards()` / `loans()` / `fx()` / `wealth()` / `trade()` | 无参，返回对应服务 | 领域服务 |
 | `risk()` / `batch()` / `reports()` | 无参，返回对应服务 | 领域服务 |
+| `banks()` | `banks(): BankInstitutionService` | 银行机构与开设申请服务（v1.1.0） |
 | `demandBalance()` | `demandBalance(int $userId): int` | 该用户活期余额（分） |
 | `walletBalance()` | `walletBalance(int $userId): int` | 该用户钱包余额（分，受当前底座影响） |
 
@@ -141,7 +143,25 @@ BatchService::run(int $runType, string $date, int $operatorId = 0): BatchRun
 BatchService::processQueue(): array
 BatchService::seedFund(int $amountFen, int $operatorId = 0): InsuranceFund
 BatchService::fundBalance(): int
+
+// 银行机构与开设申请（v1.1.0）
+BankInstitutionService::ensureOfficialBank(): Bank
+BankInstitutionService::createOfficial(array $data, int $adminId): Bank
+BankInstitutionService::submit(int $userId, array $data): BankApplication
+BankInstitutionService::cancel(int $userId, int $id): BankApplication
+BankInstitutionService::approve(int $id, int $adminId, string $remark = ''): Bank
+BankInstitutionService::reject(int $id, int $adminId, string $remark): BankApplication
+BankInstitutionService::updateStatus(int $id, int $status, int $adminId): Bank
+BankInstitutionService::updateProfile(int $userId, int $bankId, array $data): Bank
+BankInstitutionService::overview(int $userId): array
+BankInstitutionService::publicBanks(array $params = []): array
+BankInstitutionService::pendingCount(): int
+BankInstitutionService::stats(): array
+BankInstitutionService::list(array $params = []): array
+BankInstitutionService::applications(array $params = []): array
 ```
+
+`updateProfile()` 只接受 `BankInstitutionService::PROFILE_FIELDS` 白名单（`short_name` / `logo` / `intro` / `contact_name` / `contact_phone` / `remark`）；所有写接口抛 `BankException`，由控制器统一转成 `code=40001`。`approve()` 内含 `DB::transaction()` + `lockForUpdate()`，重复审批会被拒绝。
 
 ### 3.4 调用示例
 
@@ -203,6 +223,40 @@ $bank->ledger()->post('custom', [
 
 `direction`：`1` = 借，`2` = 贷。借方合计必须等于贷方合计，任一分录金额 `<= 0` 或方向非法都会抛出 `BankException` 并整笔拒绝。
 
+**示例 4：以编程方式开设银行并审批用户申请（v1.1.0）**
+
+```php
+use App\Apps\CmsproVbank\Models\BankApplication;
+use App\Apps\CmsproVbank\Services\BankService;
+
+$bank = app(BankService::class);
+$institutions = $bank->banks();
+
+// ① 管理员官方直开（机构类型/归属由服务层强制，不接受客户端指定）
+$official = $institutions->createOfficial([
+    'bank_code' => 'CITYBANK',
+    'bank_name' => '城市商业银行',
+    'capital'   => 500000000,
+], auth('admin')->id());
+
+// ② 用户提交申请 → 后台审批通过
+$application = $institutions->submit(auth('web')->id(), [
+    'bank_code'     => 'MYBANK01',
+    'bank_name'     => '我的第一家银行',
+    'capital'       => 100000000,
+    'contact_name'  => '张三',
+    'contact_phone' => '13800000000',
+]);
+
+$userBank = $institutions->approve($application->id, auth('admin')->id(), '资料齐全');
+// $userBank->owner_user_id === 申请人 user_id；$application->fresh()->bank_id === $userBank->id
+
+// ③ 前台公开名录（仅 status=2，且字段已裁剪）
+$directory = $institutions->publicBanks(['per_page' => 20]);
+```
+
+> 调用 `submit()` / `approve()` 时请捕获 `BankException`：机构代码或全称重复、注册资本低于下限、申请开关关闭、重复审批、驳回未填意见等都会抛业务异常。
+
 ---
 
 ## 四、钩子扩展点
@@ -213,8 +267,15 @@ $bank->ledger()->post('custom', [
 |--------|---------|------|
 | `cmspro.vbank.deposit.created` | 用户端存入成功后 | `App\Apps\CmsproVbank\Models\Transaction` 对象 |
 | `cmspro.vbank.transfer.created` | 用户端或后台转账成功后 | `App\Apps\CmsproVbank\Models\Transfer` 对象 |
+| `cmspro.vbank.bank.created` | 后台官方直开银行成功后 | `App\Apps\CmsproVbank\Models\Bank` 对象 |
+| `cmspro.vbank.bank.application.submitted` | 用户提交开设申请后 | `BankApplication` 对象（`status=1`） |
+| `cmspro.vbank.bank.application.cancelled` | 用户撤销待审申请后 | `BankApplication` 对象（`status=4`） |
+| `cmspro.vbank.bank.application.approved` | 后台审批通过后 | **新生成的 `Bank` 对象**（`source=2`，含 `application_id` 与 `owner_user_id`） |
+| `cmspro.vbank.bank.application.rejected` | 后台驳回申请后 | `BankApplication` 对象（含 `review_remark`） |
 
 Action 通过 `Controller::hook()` 触发，内部调用 `HookManager::doAction()`；钩子回调抛异常不会影响银行主业务。
+
+> 注意 `...approved` 载荷是**机构**而非申请；如需申请编号，可用 `$bank->application_id` 回查 `BankApplication`。需监听完整审批链路时，建议同时订阅 `submitted` / `approved` / `rejected` / `cancelled` 四个钩子。
 
 ### 4.2 监听示例
 
@@ -231,6 +292,7 @@ class Hooks
     {
         $hooks->registerAction('cmspro.vbank.deposit.created', [$this, 'onDeposit'], 10, self::APP_ID);
         $hooks->registerAction('cmspro.vbank.transfer.created', [$this, 'onTransfer'], 10, self::APP_ID);
+        $hooks->registerAction('cmspro.vbank.bank.application.approved', [$this, 'onBankApproved'], 10, self::APP_ID);
     }
 
     public function onDeposit($txn): void
@@ -246,6 +308,15 @@ class Hooks
     {
         // 同步积分、发通知、写自己的业务表等
     }
+
+    public function onBankApproved($bank): void
+    {
+        // 审批通过：为用户开设的银行同步初始化自己的业务数据
+        \Illuminate\Support\Facades\Log::info('[myapp] 新银行开业', [
+            'bank_code' => $bank->bank_code,
+            'owner_id' => (int) $bank->owner_user_id,
+        ]);
+    }
 }
 ```
 
@@ -253,11 +324,11 @@ class Hooks
 
 | 钩子 | 类型 | 本应用行为 |
 |------|------|-----------|
-| `dashboard.stats` | Filter | 追加 `vbank_accounts`、`vbank_pending_risk`、`vbank_queued_withdrawals` |
-| `admin.notifications.todos` | Filter | 追加「待处理风控事件」「提款队列待补付」待办 |
+| `dashboard.stats` | Filter | 追加 `vbank_accounts`、`vbank_banks`、`vbank_pending_bank_applications`、`vbank_pending_risk`、`vbank_queued_withdrawals` |
+| `admin.notifications.todos` | Filter | 追加「待审开设银行申请」「待处理风控事件」「提款队列待补付」待办 |
 | `app.installed` | Action | 保留安装后扩展点（种子初始化由 `Install.php` 完成） |
 
-其他应用可以继续监听这些系统钩子，读取上述统计键或待办 `key`（`cmspro.vbank.risk.pending`、`cmspro.vbank.withdrawal_queue`）。
+其他应用可以继续监听这些系统钩子，读取上述统计键或待办 `key`（`cmspro.vbank.bank_application_pending`、`cmspro.vbank.risk.pending`、`cmspro.vbank.withdrawal_queue`）。新增待办均带 `permission_code`，无对应权限的管理员不会看到。
 
 ### 4.4 系统 Filter 返回值约定
 
@@ -300,7 +371,7 @@ Money::dailyInterest(36500, 1.0, 365);     // 1.0 分
 
 ## 六、模型引用
 
-32 个模型均位于 `App\Apps\CmsproVbank\Models\`，全部继承 `App\Models\BaseModel`，时间字段为 `create_time` / `update_time`。
+34 个模型均位于 `App\Apps\CmsproVbank\Models\`，全部继承 `App\Models\BaseModel`，时间字段为 `create_time` / `update_time`。
 
 | 分组 | 模型 |
 |------|------|
@@ -312,6 +383,9 @@ Money::dailyInterest(36500, 1.0, 365);     // 1.0 分
 | 财富/外汇/票据 | `WealthProduct`、`WealthHolding`、`WealthOrder`、`FxOrder`、`TradeInstrument` |
 | 风控/清算 | `RiskEvent`、`AuditLog`、`ClearingBatch` |
 | 批处理/报表 | `BatchRun`、`ReportSnapshot` |
+| 银行机构（v1.1.0） | `Bank`、`BankApplication` |
+
+`Bank` 常用常量：`TYPE_OFFICIAL=1` / `TYPE_USER=2`、`SOURCE_ADMIN=1` / `SOURCE_APPLICATION=2`、`STATUS_PREPARING=1` / `STATUS_OPERATING=2` / `STATUS_SUSPENDED=3` / `STATUS_CLOSED=4`；`BankApplication` 常用常量：`STATUS_PENDING=1` / `STATUS_APPROVED=2` / `STATUS_REJECTED=3` / `STATUS_CANCELLED=4`。
 
 只读查询示例：
 
@@ -363,7 +437,7 @@ $recent = Transaction::where('account_id', $accountId)
 | 借贷平衡 | 直接调用 `LedgerService::post()` 时，借方合计必须等于贷方合计，且每行金额 > 0 |
 | 数据隔离 | 表名 `app_cmspro_vbank_*`、配置 code `app_cmspro_vbank_*`、视图 `cmspro.vbank::`，不要跨应用直接引用框架表 |
 | 用户归属 | 用户端调用必须传当前登录 `user_id`，由 `AccountService::ownedAccount()` 校验归属 |
-| 配置缓存 | `SettingsService` 有请求内缓存；同请求内通过 `save()` 改值会同步刷新缓存，跨请求请重新解析服务 |
+| 配置缓存 | `SettingsService` 有请求内缓存；同请求内通过 `save()` 改值会同步刷新缓存；若直接改 `config_items` 表需调用 `SettingsService::flush()`，跨请求请重新解析服务 |
 | 钩子归属 | 注册钩子务必传第 4 参自己的 `app_id`，保证禁用/卸载时可批量摘除 |
 | 依赖声明 | 强依赖本应用时在自己 `manifest.json` 的 `dependencies.app_ids` 中声明 `cmspro.vbank` |
 | 测试 | 二次开发后运行 `php artisan test app/Apps/CmsproVbank/Tests`，不要绕过项目 `phpunit.xml` |
@@ -374,16 +448,32 @@ $recent = Transaction::where('account_id', $accountId)
 | 中间件 | 挂载位置 | 作用 | 扩展约定 |
 |--------|---------|------|---------|
 | `Http\Middleware\ForceJsonResponse` | 后台 / 用户 / 前台三组 API | 路由执行前补 `Accept: application/json`，使 `$request->validate()` 失败恒返回 422 JSON | 新增 API 路由组时务必一并挂载；不要改用 `postJson()` 规避 302 问题 |
-| `Http\Middleware\EnsureVbankPermission` | 后台 API 的 11 个业务域分组 | 按 manifest 权限码调用 `AdminUser::hasPermission()` 兜底，拒绝返回 40101 / HTTP 403 | 新增后台路由必须归入某个已声明权限码的分组；新增权限码需同步 `manifest.json`、菜单与前端 `data-permission` |
+| `Http\Middleware\EnsureVbankPermission` | 后台 API 的 12 个业务域分组 | 按 manifest 权限码调用 `AdminUser::hasPermission()` 兜底，拒绝返回 40101 / HTTP 403 | 新增后台路由必须归入某个已声明权限码的分组；新增权限码需同步 `manifest.json`、菜单与前端 `data-permission` |
 
 应用级中间件只在 `ServiceProvider::registerRoutes()` 中注册，不修改框架 `bootstrap/app.php` 或 `app/Http/Kernel.php`。若二次开发新增中间件，同样放在应用 `Http/Middleware/` 下，为保持白名单隔离，不要改动框架全局中间件栈。
 
 ### 增量数据库变更
 
-v1.0.1 起，任何表结构变更须同时交付：Laravel 增量迁移（`hasColumn()` / `hasTable()` 幂等 + `down()` 可逆）、`sql/migrations/` 下的 MySQL 升级脚本、`sql/rollback/` 下的回滚脚本，并在 `Install::DEPRECATED_FILES` 登记被删除或重命名的文件。全新安装的建表迁移与 `V1_0_0__init_bank_schema.sql` 也要同步补上新列，避免「升级」与「新装」两条路径结构不一致。
+v1.0.1 起，任何表结构变更须同时交付：Laravel 增量迁移（`hasColumn()` / `hasTable()` 幂等 + `down()` 可逆）、`sql/migrations/` 下的 MySQL 升级脚本、`sql/rollback/` 下的回滚脚本，并在 `Install::DEPRECATED_FILES` 登记被删除或重命名的文件。全新安装的建表迁移与 `V1_0_0__init_bank_schema.sql` 也要同步补上新列/新表，避免「升级」与「新装」两条路径结构不一致。
+
+v1.1.0 的机构层是这一规范的范例：新增 `Migrations/2026_11_10_000001_...php`（纯新增表，`down()` 逆序删除）、`V1_1_0__add_bank_institution_tables.sql`（升级）、`R1_1_0__drop_bank_institution_tables.sql`（回滚），并同步把两张表写进全量建表基线与全量回滚脚本；`DEPRECATED_FILES` 仍为空，因为本版没有删除或重命名文件。
+
+### 新增业务域的接线清单（v1.1.0 实践）
+
+在应用内新增一个业务域（如「开设银行」）时，以下位置必须成套改动，缺一项就会在验收中被判不一致：
+
+1. `Migrations/` + `sql/migrations/` + `sql/rollback/`（含全量基线同步）；`Models/` 增模型并继承 `BaseModel`。
+2. `Services/` 增领域服务，`BankService` 门面加转发方法；`Config/vbank.php`、`SettingsService::ALLOWED_KEYS`、`manifest.json → config_groups` 三处同步新增配置键。
+3. `Routes/` 六个文件按页面 / API 分别登记；后台 API 必须归入某个 `EnsureVbankPermission` 权限码分组，并在 `manifest.json → permissions` 声明该权限码（`SecurityRegressionTest` 会做「路由实际使用集合 == manifest 声明集合」比对）。
+4. `manifest.json → menus / user_menus` 增菜单，`Views/` 增完整 HTML 页面（权限脚本、CSRF、Layui 完整 `page` 配置、二次确认与防重复提交）。
+5. `Hooks.php` 注入统计与待办；控制器用 `$request->only()` 白名单 + `requireFields()` 保证普通 `post()` 也返回 422 JSON。
+6. `Tests/Feature/` 增回归用例，并同步更新既有 `SecurityRegressionTest::requiredFieldCases()` 与 `RouteTest` 的路由期望。
+7. `README.md` 与 `doc/` 三类文档同步版本、规模数字、SQL 清单与版本历史。
 
 ### 已知边界
 
+- **银行机构共用统一账本（v1.1.0）**：机构层只负责准入、归属、生命周期与品牌展示，所有机构共用同一套复式总账、资金底座、利率与报表；`Bank::capital` 是登记信息，不进入总账；32 张原有业务表**没有** `bank_id`，客户与账户仍按 `user_id → customer_id` 归属。
+  - 若需做成「每家银行独立资金池」，推荐路径：给 `customers` / `accounts` / `deposits` / `ledger_vouchers` / `ledger_entries` / `transactions` 等表加 `bank_id`（默认 1 = 官方银行），在 `LedgerService` 增加按机构分账的科目维度（`code + bank_id` 复合键），并为所有领域服务的查询加 `bank_id` 作用域；同时提供数据迁移脚本把存量记录归到官方银行。该改造影响全部领域服务与报表口径，须单独立项并重写相关测试，不建议在增量版本里顺带完成。
 - 仿真环境不含真实支付通道、征信对接与监管报送；跨行清算、外汇牌价、理财产品均为站内模拟数据。
 - 存款保障基金处置在整个存续期只做一次，一旦执行不可撤销。
 - 切换资金底座不自动迁移存量钱包余额，需人工做迁移与对账。
@@ -397,3 +487,4 @@ v1.0.1 起，任何表结构变更须同时交付：Laravel 增量迁移（`hasC
 |------|------|--------|------|
 | 1.0.0 | 2026-11-08 | 开发团队 | 初始版本：Service 门面、资金底座契约、自定义 Action 钩子、金额工具与扩展约束 |
 | 1.0.1 | 2026-11-09 | 开发团队 | 补充 HTTP 中间件扩展点、权限码分组约定与增量迁移规范 |
+| 1.1.0 | 2026-11-10 | 开发团队 | 补充 `BankInstitutionService` 门面与方法签名、开设银行调用示例、5 个新 Action 钩子、机构层数据模型与常量、新增业务域接线清单、多银行独立账本扩展路径 |

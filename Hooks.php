@@ -3,6 +3,8 @@
 namespace App\Apps\CmsproVbank;
 
 use App\Apps\CmsproVbank\Models\Account;
+use App\Apps\CmsproVbank\Models\Bank;
+use App\Apps\CmsproVbank\Models\BankApplication;
 use App\Apps\CmsproVbank\Models\RiskEvent;
 use App\Apps\CmsproVbank\Models\WithdrawalQueue;
 use App\Services\HookManager;
@@ -33,6 +35,8 @@ class Hooks
         $stats = is_array($stats) ? $stats : [];
         try {
             $stats['vbank_accounts'] = Account::count();
+            $stats['vbank_banks'] = Bank::count();
+            $stats['vbank_pending_bank_applications'] = BankApplication::where('status', BankApplication::STATUS_PENDING)->count();
             $stats['vbank_pending_risk'] = RiskEvent::where('status', 1)->count();
             $stats['vbank_queued_withdrawals'] = WithdrawalQueue::whereIn('status', [1, 2])->count();
         } catch (\Throwable $e) {
@@ -49,6 +53,17 @@ class Hooks
     {
         $todos = is_array($todos) ? $todos : [];
         try {
+            $pendingApplications = BankApplication::where('status', BankApplication::STATUS_PENDING)->count();
+            if ($pendingApplications > 0) {
+                $todos[] = [
+                    'key' => self::APP_ID . '.bank_application_pending',
+                    'title' => '待审开设银行申请',
+                    'count' => $pendingApplications,
+                    'link' => '/admin/cmspro/vbank/bank-applications',
+                    'permission_code' => 'cmspro.vbank.bank.manage',
+                ];
+            }
+
             $pending = RiskEvent::where('status', 1)->count();
             if ($pending > 0) {
                 $todos[] = [

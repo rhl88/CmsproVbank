@@ -341,7 +341,60 @@ class LoanService
             }
         }
 
-        return ['items' => $query->orderBy('id', 'desc')->paginate((int) ($params['per_page'] ?? 20))->toArray()];
+        $paginator = $query->orderBy('id', 'desc')->paginate((int) ($params['per_page'] ?? 20));
+
+        return ['items' => $this->attachLoanText($paginator->toArray())];
+    }
+
+    /**
+     * 五级分类中文映射（与 loans.five_level 注释一致）。
+     *
+     * @return array<int, string>
+     */
+    public function fiveLevelMap(): array
+    {
+        return [
+            1 => '正常', 2 => '关注', 3 => '次级', 4 => '可疑', 5 => '损失',
+        ];
+    }
+
+    /**
+     * 贷款状态中文映射（与 loans.status 注释一致）。
+     *
+     * 注意：贷款状态语义与账户/卡片都不同，不能复用它们的
+     * 「处理中 / 异常 / 已结清」映射，否则「已放款」会被误显示成「异常」。
+     *
+     * @return array<int, string>
+     */
+    public function loanStatusMap(): array
+    {
+        return [
+            1 => '申请中', 2 => '审批通过', 3 => '已放款',
+            4 => '正常还款', 5 => '逾期', 6 => '已结清', 7 => '核销',
+        ];
+    }
+
+    /**
+     * 为贷款列表补填五级分类与状态的中文描述，避免前端回显数字。
+     */
+    private function attachLoanText(array $payload): array
+    {
+        $rows = $payload['data'] ?? [];
+        if ($rows === []) {
+            return $payload;
+        }
+
+        $levelMap = $this->fiveLevelMap();
+        $statusMap = $this->loanStatusMap();
+
+        foreach ($rows as $index => $row) {
+            $rows[$index]['five_level_text'] = $levelMap[(int) ($row['five_level'] ?? 0)] ?? '未分类';
+            $rows[$index]['status_text'] = $statusMap[(int) ($row['status'] ?? 0)] ?? '未知';
+        }
+
+        $payload['data'] = $rows;
+
+        return $payload;
     }
 
     public function repayments(array $params = []): array
